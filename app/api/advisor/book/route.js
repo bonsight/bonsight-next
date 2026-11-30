@@ -1,6 +1,7 @@
 import { createCalendarEvent, getFreeBusy } from '@/lib/kai/calendar';
 import { addDevMeeting } from '@/lib/kaiNext/devMeetings';
 import { checkRateLimit, getClientIp } from '@/lib/rateLimit';
+import { registrarReunionWeb } from '@/lib/gestion/publico';
 
 // El evento lo agenda kai@bonsight.co (mismo mecanismo que cualquier reunión de Kai Next) — Rafa
 // y ventas van como invitados, no como organizadores. La reunión entra al tenant `bonsight` de
@@ -102,6 +103,11 @@ export async function POST(req) {
       createdByName: 'Bonsight Advisor',
       createdByEmail: null,
     });
+
+    // El prospecto queda en Kai Gestión (cliente, oportunidad, contacto y reunión). Si falla, la
+    // reserva igual vale: Gestión nunca bloquea al visitante.
+    await registrarReunionWeb({ nombre: name, email, empresa: company, resumen: summary, inicio: event.start, meetLink: event.meet?.meetLink ?? null })
+      .catch((err) => console.error('[advisor book] gestion:', err.message));
 
     // El invite nativo de Google Calendar (sendUpdates:'all' en createCalendarEvent) ya cubre
     // fecha/hora/Meet/participantes — no hace falta un mail de confirmación aparte.

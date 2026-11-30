@@ -105,7 +105,7 @@ export default function Analytics() {
 
       if (t.closest('.svc-hero') && t.closest('.btn-primary')) {
         const el = t.closest('.btn-primary');
-        dl({ event: 'cta_click', cta_text: normalize(el.textContent), cta_location: 'service_hero', destination: 'calendly', page_path: pathname });
+        dl({ event: 'cta_click', cta_text: normalize(el.textContent), cta_location: 'service_hero', destination: 'booking_modal', page_path: pathname });
         return;
       }
 
@@ -113,7 +113,7 @@ export default function Analytics() {
         const el = t.closest('.btn-white, .btn-wa-outline, button');
         if (el) {
           const isWA = el.classList.contains('btn-wa-outline');
-          dl({ event: 'cta_click', cta_text: normalize(el.textContent), cta_location: 'cta_band', destination: isWA ? 'whatsapp' : 'calendly', page_path: pathname });
+          dl({ event: 'cta_click', cta_text: normalize(el.textContent), cta_location: 'cta_band', destination: isWA ? 'whatsapp' : 'booking_modal', page_path: pathname });
         }
         return;
       }

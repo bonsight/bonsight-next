@@ -2,8 +2,10 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
+import BookingModal from '@/app/[locale]/consulta/BookingModal';
 
-const CALENDLY = 'https://calendly.com/rafa-bonsight/30min';
+// «Agendar» abre el agendador propio en un modal (BookingModal → /api/advisor/book → Calendar,
+// Kai Next y Gestión), con la conversación para el resumen. Ya no se usa Calendly.
 const WA_NUMBER = '13123509796';
 const MAX_MESSAGES = 10;
 const STORAGE_KEY = 'bsAdvisorData';
@@ -173,6 +175,26 @@ export default function ChatWidget() {
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [nudge, setNudge] = useState(false);
+  const [bookingOpen, setBookingOpen] = useState(false);
+  const [bookingSummary, setBookingSummary] = useState(null); // null = el Advisor resume la conversación
+  const messagesRef = useRef(messages);
+  messagesRef.current = messages;
+
+  // Los botones «Agendar llamada» de las páginas de servicios (HTML con data-agendar) abren el mismo
+  // modal. Si ya conversó con el Advisor, el resumen sale de esa conversación; si no, del servicio.
+  useEffect(() => {
+    const onClick = (e) => {
+      const el = e.target.closest?.('[data-agendar]');
+      if (!el) return;
+      e.preventDefault();
+      const conversó = messagesRef.current.some((m) => m.role === 'user');
+      const servicio = document.querySelector('.svc-hero h1')?.textContent?.trim();
+      setBookingSummary(conversó ? null : servicio ? (locale === 'en' ? `Interested in ${servicio} (booked from the service page).` : `Interés en ${servicio} (agendó desde la página del servicio).`) : '');
+      setBookingOpen(true);
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, [locale]);
   const [limited, setLimited] = useState(false);
   const [showCta, setShowCta] = useState(false);
   const bottomRef = useRef(null);
@@ -238,7 +260,7 @@ export default function ChatWidget() {
       const reply = data.reply;
       setMessages((prev) => [...prev, { role: 'assistant', content: reply }]);
       dl({ event: 'chat_message_sent', widget: 'advisor', page_path: window.location.pathname });
-      if (reply.includes('opciones para continuar') || reply.includes('options to continue')) {
+      if (data.cta || reply.includes('opciones para continuar') || reply.includes('options to continue')) {
         setShowCta(true);
       }
     } catch {
@@ -300,16 +322,18 @@ export default function ChatWidget() {
           <div className="chat-cta">
             <div className="chat-cta-label">{t.ctaTitle}</div>
             <div className="chat-cta-actions">
-              <a
+              <button
+                type="button"
                 className="chat-cta-primary"
-                href={CALENDLY}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => dl({ event: 'cta_click', cta_text: 'calendly', widget: 'advisor', page_path: window.location.pathname })}
+                onClick={() => {
+                  setBookingSummary(null);
+                  setBookingOpen(true);
+                  dl({ event: 'cta_click', cta_text: 'agendar', widget: 'advisor', destination: 'booking_panel', page_path: window.location.pathname });
+                }}
               >
                 <IconCalendar />
                 {t.ctaCall}
-              </a>
+              </button>
               <a
                 className="chat-cta-wa"
                 href={`https://wa.me/${WA_NUMBER}?text=${encodeURIComponent(t.waMsg)}`}
@@ -374,6 +398,7 @@ export default function ChatWidget() {
           )}
         </div>
       </button>
+      <BookingModal open={bookingOpen} onClose={() => setBookingOpen(false)} messages={messages} locale={locale} fixedSummary={bookingSummary} />
     </>
   );
 }

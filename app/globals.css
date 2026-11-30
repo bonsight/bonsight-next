@@ -797,7 +797,7 @@ a.svc-card { text-decoration: none; color: inherit; }
 .chat-cta{padding:0.75rem 1rem 0.5rem;border-top:0.5px solid #e0e0dc;background:#fff;flex-shrink:0;animation:slideInUp 0.3s ease-out}
 .chat-cta-label{font-size:0.575rem;color:#1D9E75;text-transform:uppercase;letter-spacing:0.1em;font-weight:500;margin-bottom:0.5rem}
 .chat-cta-actions{display:flex;flex-direction:column;gap:0.3rem}
-.chat-cta-primary{display:flex;align-items:center;justify-content:center;gap:0.4rem;background:#1D9E75;color:#fff;padding:0.5rem 0.75rem;border-radius:8px;font-size:0.775rem;font-weight:500;text-decoration:none;transition:background 0.15s}
+.chat-cta-primary{border:none;font-family:inherit;cursor:pointer;width:100%;display:flex;align-items:center;justify-content:center;gap:0.4rem;background:#1D9E75;color:#fff;padding:0.5rem 0.75rem;border-radius:8px;font-size:0.775rem;font-weight:500;text-decoration:none;transition:background 0.15s}
 .chat-cta-primary:hover{background:#148F6A}
 .chat-cta-wa{display:flex;align-items:center;justify-content:center;gap:0.4rem;background:transparent;border:0.5px solid #1D9E75;color:#1D9E75;padding:0.5rem 0.75rem;border-radius:8px;font-size:0.775rem;font-weight:500;text-decoration:none;transition:all 0.15s}
 .chat-cta-wa:hover{background:rgba(29,158,117,0.05)}
@@ -1042,4 +1042,16 @@ a.svc-card { text-decoration: none; color: inherit; }
   .article-hero{padding:3rem 1.5rem}
   .article-body{padding:3rem 1.5rem}
   .related-section{padding:3rem 1.5rem}
+}
+/* Agendador como modal (BookingModal) — /consulta y widget flotante */
+.book-modal{position:fixed;inset:0;z-index:2000;background:rgba(17,17,17,0.45);display:flex;align-items:center;justify-content:center;padding:1.5rem;animation:bookFade 0.2s ease-out}
+@keyframes bookFade{from{opacity:0}to{opacity:1}}
+.book-modal-dialog{position:relative;width:min(760px,100%);max-height:calc(100dvh - 3rem);overflow-y:auto;background:#fff;border-radius:16px;box-shadow:0 24px 70px rgba(0,0,0,0.25);animation:slideInUp 0.25s ease-out}
+.book-modal-dialog .consulta-book{border-top:none;max-height:none;overflow:visible;padding:1.75rem 2rem 1.75rem;animation:none}
+.book-modal-close{position:absolute;top:0.9rem;right:0.9rem;z-index:1;width:36px;height:36px;border-radius:50%;border:0.5px solid #e0e0dc;background:#fff;color:#555;display:flex;align-items:center;justify-content:center;cursor:pointer}
+.book-modal-close:hover{background:#f7f7f5;color:#111}
+@media (max-width:640px){
+  .book-modal{padding:0;align-items:flex-end}
+  .book-modal-dialog{width:100%;max-height:92dvh;border-radius:16px 16px 0 0}
+  .book-modal-dialog .consulta-book{padding:1.5rem 1rem 1.5rem}
 }

@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from 'react';
 import { usePathname, useSearchParams } from 'next/navigation';
-import BookingPanel from './BookingPanel';
+import BookingModal from './BookingModal';
 
 const WA_NUMBER = '13123509796';
 const dl = (obj) => { if (typeof window !== 'undefined') { window.dataLayer = window.dataLayer || []; window.dataLayer.push(obj); } };
@@ -181,7 +181,7 @@ export default function ConsultaPage() {
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, loading, showCta, bookingOpen]);
+  }, [messages, loading, showCta]);
 
   useEffect(() => {
     if (assistantCount >= 4) setShowCta(true);
@@ -214,7 +214,7 @@ export default function ConsultaPage() {
       const data = await res.json();
       const reply = data.reply;
       setMessages((prev) => [...prev, { role: 'assistant', content: reply }]);
-      if (reply.includes('opciones para continuar') || reply.includes('options to continue')) {
+      if (data.cta || reply.includes('opciones para continuar') || reply.includes('options to continue')) {
         setShowCta(true);
       }
     } catch {
@@ -294,7 +294,7 @@ export default function ConsultaPage() {
           </div>
         )}
 
-        {showCta && !bookingOpen && (
+        {showCta && (
           <div className="consulta-cta">
             <div className="consulta-cta-label">{t.ctaTitle}</div>
             <div className="consulta-cta-actions">
@@ -320,7 +320,7 @@ export default function ConsultaPage() {
           </div>
         )}
 
-        {bookingOpen && <BookingPanel messages={messages} locale={locale} />}
+        <BookingModal open={bookingOpen} onClose={() => setBookingOpen(false)} messages={messages} locale={locale} />
 
       </div>
     </div>
