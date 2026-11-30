@@ -76,6 +76,9 @@ export async function POST(req) {
 
     let cta = false;
     let registrado = false;
+    // Haiku suele escribir la explicación y usar una herramienta en el mismo turno: se junta el texto de todas las vueltas.
+    const textos = [];
+    const texto = (r) => r.content.filter((b) => b.type === 'text').map((b) => b.text.trim()).filter(Boolean);
     const convo = [...historial];
     for (let vuelta = 0; vuelta < MAX_VUELTAS; vuelta++) {
       const response = await client.messages.create({
@@ -84,9 +87,11 @@ export async function POST(req) {
       });
       trackUsage({ tenant: 'bonsight', product: 'advisor', feature: 'chat_publico', model: MODEL, usage: response.usage }).catch(() => {});
       if (response.stop_reason === 'refusal') return Response.json({ reply: locale === 'es' ? 'Prefiero no responder eso. ¿Te ayudo con algo de tu negocio?' : "I'd rather not answer that. Can I help with something about your business?", cta });
+      // Tras ofrecer_reunion, Haiku a veces repite «te dejé las opciones…» en una línea corta: si ya lo dijo, se descarta.
+      const yaDijoOpciones = textos.some((t) => /debajo|below/i.test(t));
+      textos.push(...texto(response).filter((t) => !(yaDijoOpciones && t.length < 200 && /debajo|below/i.test(t))));
       if (response.stop_reason !== 'tool_use') {
-        const reply = response.content.filter((b) => b.type === 'text').map((b) => b.text).join('\n').trim();
-        return Response.json({ reply, cta });
+        return Response.json({ reply: textos.join('\n\n'), cta });
       }
       convo.push({ role: 'assistant', content: response.content });
       const resultados = [];
@@ -106,6 +111,7 @@ export async function POST(req) {
       }
       convo.push({ role: 'user', content: resultados });
     }
+    if (textos.length) return Response.json({ reply: textos.join('\n\n'), cta: true });
     return Response.json({ reply: locale === 'es' ? 'Te dejo las opciones para continuar justo debajo de esta conversación.' : 'I left the options to continue right below this conversation.', cta: true });
   } catch (err) {
     console.error('Advisor API error:', err?.message || err);
