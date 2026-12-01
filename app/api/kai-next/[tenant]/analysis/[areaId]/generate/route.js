@@ -153,6 +153,11 @@ export async function POST(req, { params }) {
           context: { tenant, intelligenceSources, dbSources },
           executeTool,
           isStopTool: (name) => name === 'present_analysis',
+          // En la última vuelta ya no se consulta más, pero sí se puede presentar: sin esto, si
+          // Kai usaba todas las vueltas consultando (áreas con varias tablas), terminaba sin
+          // present_analysis y el usuario veía "Kai no pudo generar el análisis".
+          lastIterationTools: [PRESENT_ANALYSIS_TOOL],
+          lastIterationPrompt: 'Esta es tu última vuelta: ya no puedes consultar más datos. Llama ahora a present_analysis con lo que ya encontraste; si algo quedó sin verificar, dilo como límite del análisis.',
           onToolStart: (name) => {
             controller.enqueue(ndjson({ type: 'tool_start', name, label: TOOL_LABELS[name] ?? name }));
           },
