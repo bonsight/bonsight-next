@@ -39,8 +39,10 @@ export async function renderEmpresasPage({ params }) {
       empresaId={empresaId}
       people={people.filter((u) => u.active !== false).map((u) => {
         const { id, name, empresaIds } = sanitizeTenantUser(u);
-        // empresaIds null = sin restricción (todas las empresas), igual que empresaAllows.
-        return { id, name, empresaIds: Array.isArray(empresaIds) ? empresaIds : null, role: u.access?.kaiNext ? roleOf(u) : null };
+        // empresaIds null = ve todas las empresas: solo el admin completo (mismo criterio que
+        // empresaScopeFor). Sin empresas asignadas, una persona no ve ninguna.
+        const todas = !!u.access?.isAdmin && (u.access.adminScope || 'full') === 'full';
+        return { id, name, empresaIds: todas ? null : (empresaIds ?? []), role: u.access?.kaiNext ? roleOf(u) : null };
       })}
     />
   );

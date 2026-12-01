@@ -2120,7 +2120,7 @@ function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated,
         empresas={empresas}
         isDirector={!!level.isDirectorLevel}
         busy={savingDetails}
-        blockers={[tasks.length && 'tiene tareas', documents.length && 'tiene documentos', tests.length && 'tiene pruebas', (partidas.length || gastos.length) && 'tiene partidas o gastos'].filter(Boolean)}
+        blockers={[(tasks ?? []).length && 'tiene tareas', (data.iniciativas ?? []).length && 'tiene iniciativas', documents.length && 'tiene documentos', tests.length && 'tiene pruebas', (partidas.length || gastos.length) && 'tiene partidas o gastos'].filter(Boolean)}
         onBack={onBack}
         backLabel={backLabel}
         onAskChange={setPendingChange}

@@ -388,7 +388,7 @@ function AvailabilityAssistant({ tenant, internalAttendees, date, duration, onPi
   }, [busyByEmail, date, duration]);
 
   if (!internalEmails.length) {
-    return <p className="knx-knowledge-empty">Elige asistentes de Bonsight para ver su disponibilidad.</p>;
+    return <p className="knx-knowledge-empty">Elige asistentes de tu equipo para ver su disponibilidad.</p>;
   }
   if (!date) {
     return <p className="knx-knowledge-empty">Elige una fecha para ver horarios libres.</p>;
@@ -1577,7 +1577,7 @@ function MeetingDetailPanel({ tenant, basePath, meetingId, userName, userEmail, 
         const busyNames = internalAttendees.filter((a) => (d.busy?.[a.email]?.busy ?? []).length > 0).map((a) => a.name?.split(' ')[0] || a.email);
         let text = busyNames.length
           ? `${busyNames.join(', ')} no ${busyNames.length > 1 ? 'están' : 'está'} libre a esa hora.`
-          : `A esa hora están libres los ${internalAttendees.length} de Bonsight.`;
+          : `A esa hora están libres los ${internalAttendees.length} de tu equipo.`;
         if (externalCount) text += ' No veo el calendario de los invitados externos.';
         setInsights((prev) => ({ ...prev, [p.id]: text }));
       }).catch(() => setInsights((prev) => ({ ...prev, [p.id]: null })));

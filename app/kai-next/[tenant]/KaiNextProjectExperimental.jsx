@@ -695,7 +695,7 @@ export function AportarFlow({ tenant, projectId, tests, personId, onClose, onDon
     <div className="knx-ficha-share-backdrop" onClick={step === 4 ? onClose : undefined}>
       <div className="knx-ficha-review-modal" onClick={(e) => e.stopPropagation()} style={{ width: 'min(620px, 92vw)' }}>
         <div className="knx-ficha-review-head">
-          <div><span className="knx-ficha-review-badge">Aportar</span><h3 className="knx-ficha-review-title">Contanos qué pasó</h3></div>
+          <div><span className="knx-ficha-review-badge">Aportar</span><h3 className="knx-ficha-review-title">Cuéntanos qué pasó</h3></div>
           <button type="button" className="knx-side-panel-close" aria-label="Cerrar" onClick={onClose}>×</button>
         </div>
 
