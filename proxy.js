@@ -41,6 +41,14 @@ export async function proxy(request) {
     return NextResponse.rewrite(url);
   }
 
+  // ── gestion.bonsight.co ───────────────────────────────────
+  // Kai Gestión vive en app/gestion; la auth se resuelve en sus layouts (lib/gestion/auth.js).
+  if (host.startsWith('gestion.')) {
+    const url = request.nextUrl.clone();
+    url.pathname = pathname === '/' ? '/gestion' : `/gestion${pathname}`;
+    return NextResponse.rewrite(url);
+  }
+
   // ── kai.bonsight.co ───────────────────────────────────────
   if (host.startsWith('kai.')) {
     const url = request.nextUrl.clone();
@@ -153,5 +161,5 @@ export async function proxy(request) {
 }
 
 export const config = {
-  matcher: ['/((?!api|aria|kai|labs|proposals|team|assets|_next/static|_next/image|favicon\\.svg|logo\\.svg|hero_home\\.png|.*\\.ico|sitemap\\.xml|robots\\.txt).*)'],
+  matcher: ['/((?!api|aria|kai|labs|gestion|proposals|team|assets|_next/static|_next/image|favicon\\.svg|logo\\.svg|hero_home\\.png|.*\\.ico|sitemap\\.xml|robots\\.txt).*)'],
 };
