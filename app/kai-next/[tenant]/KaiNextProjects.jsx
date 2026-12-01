@@ -9,6 +9,7 @@ import { useSidePanelClose } from '@/lib/kaiNext/useSidePanelClose';
 import { sortByOrder, dropsBefore, computeDropOrder } from '@/lib/kaiNext/dragOrder';
 import { PruebasSection } from './KaiNextProjectExperimental';
 import KaiNextTaskCanvas from './KaiNextTaskCanvas';
+import TaskPeopleGroups from './KaiNextTaskPeople';
 import KaiNextProjectDesarrollo from './KaiNextProjectDesarrollo';
 import { ProjectTabsNav, ResumenTab, HistoriaTab, FeedbackTab, ReportesTab, FeedbackButton, FeedbackThreads } from './KaiNextProjectTabs';
 
@@ -394,7 +395,7 @@ function CreateProjectModal({ tenant, people, onClose, onCreated }) {
 // Mismos campos que el panel de detalle (Nombre/Descripción/Mini proyecto/Prioridad/Estado/
 // Inicio/Fin/Estimación/Horas reales/Responsables) — así no hace falta crear la tarea "a
 // medias" y después abrir el detalle para completarla.
-function NewTaskQuickModal({ people, grupos, tipologias, statuses = TASK_STATUSES, onCreate, onClose }) {
+function NewTaskQuickModal({ people, grupos, tipologias, statuses = TASK_STATUSES, peopleGroups = false, onCreate, onClose }) {
   const [nombre, setNombre] = useState('');
   const [descripcion, setDescripcion] = useState('');
   const [fase, setFase] = useState('');
@@ -406,6 +407,8 @@ function NewTaskQuickModal({ people, grupos, tipologias, statuses = TASK_STATUSE
   const [estimatedHours, setEstimatedHours] = useState('');
   const [actualHours, setActualHours] = useState('');
   const [responsables, setResponsables] = useState([]);
+  // Seguimiento: mismas personas que la ficha de la tarea (Responsable, Colaboradores, En copia).
+  const [groups, setGroups] = useState({ resp: null, col: [], cc: [] });
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState(null);
 
@@ -417,7 +420,8 @@ function NewTaskQuickModal({ people, grupos, tipologias, statuses = TASK_STATUSE
     setErr(null);
     try {
       await onCreate({
-        nombre: nombre.trim(), descripcion, fase, tipologiaId: tipologiaId || null, prioridad, status, responsables,
+        nombre: nombre.trim(), descripcion, fase, tipologiaId: tipologiaId || null, prioridad, status,
+        ...(peopleGroups ? { responsables: [groups.resp, ...groups.col].filter(Boolean), enCopia: groups.cc } : { responsables }),
         fechaInicio: fechaInicio || null, fechaFin: fechaFin || null,
         estimatedHours: estimatedHours === '' ? null : Number(estimatedHours),
         actualHours: actualHours === '' ? null : Number(actualHours),
@@ -496,18 +500,24 @@ function NewTaskQuickModal({ people, grupos, tipologias, statuses = TASK_STATUSE
             <input type="number" min="0" step="0.5" value={actualHours} onChange={(e) => setActualHours(e.target.value)} />
           </div>
         </div>
-        <div className="knx-board-field">
-          <label>Responsables</label>
-          <div className="knx-canvas-meta-checklist">
-            {people.map((p) => (
-              <label key={p.id} className="knx-canvas-meta-checkbox">
-                <input type="checkbox" checked={responsables.includes(p.id)} onChange={() => toggleResponsable(p.id)} />
-                <span className="knx-canvas-meta-checkbox-box" />
-                {p.name || p.email}
-              </label>
-            ))}
+        {peopleGroups ? (
+          <TaskPeopleGroups people={people} value={groups} onChange={setGroups} />
+        ) : (
+          <div className="knx-board-field">
+            <label>Responsables</label>
+            {people.length ? (
+              <div className="knx-canvas-meta-checklist">
+                {people.map((p) => (
+                  <label key={p.id} className="knx-canvas-meta-checkbox">
+                    <input type="checkbox" checked={responsables.includes(p.id)} onChange={() => toggleResponsable(p.id)} />
+                    <span className="knx-canvas-meta-checkbox-box" />
+                    {p.name || p.email}
+                  </label>
+                ))}
+              </div>
+            ) : <p className="knx-knowledge-empty">No hay personas para asignar.</p>}
           </div>
-        </div>
+        )}
         <div className="knx-canvas-ficha-draft-actions" style={{ marginTop: 16 }}>
           <button type="button" className="knx-canvas-mini" onClick={onClose} disabled={saving}>Cancelar</button>
           <button type="button" className="knx-analisis-sources-save" onClick={submit} disabled={!nombre.trim() || saving}>{saving ? 'Creando…' : 'Crear tarea'}</button>
@@ -553,90 +563,6 @@ function TaskRow({ task, people, canManage, canToggle, onStatusChange, onDelete,
 // (.knx-side-panel) que ya usa DevTaskDetailPanel en Proyecto de Desarrollo.
 // canManage: Supervisor del proyecto (todo). canEdit: la tarea es suya (campos de ejecución:
 // estado, descripción, fechas, horas y documentos). canDelete: ver canDeleteOwnTask.
-// Personas de una tarea de Seguimiento: Responsable (una), Colaboradores y En copia. Cada persona
-// va en un solo grupo; elegir a alguien en otro grupo lo mueve. Se guarda como
-// responsables = [responsable, ...colaboradores] y enCopia (ver lib/kaiNext/projects.js).
-const PEOPLE_GROUPS = [
-  { key: 'resp', label: 'Responsable', help: 'Responde por la tarea. Solo una persona.', empty: 'Sin responsable', add: '+ Asignar', change: 'Cambiar' },
-  { key: 'col', label: 'Colaboradores', help: 'Trabajan en la tarea junto al responsable.', empty: 'Sin colaboradores', add: '+ Agregar' },
-  { key: 'cc', label: 'En copia', help: 'Ven el avance, comentan y reciben avisos.', empty: 'Nadie en copia', add: '+ Poner en copia' },
-];
-const GROUP_WHERE = { resp: 'Responsable', col: 'Colaborador', cc: 'En copia' };
-
-function TaskPeopleGroups({ people, value, onChange, disabled }) {
-  const [open, setOpen] = useState(null);
-  const [q, setQ] = useState('');
-  const nameOf = (id) => people.find((p) => p.id === id)?.name ?? 'Persona sin acceso';
-  const whereOf = (id) => (value.resp === id ? 'resp' : value.col.includes(id) ? 'col' : value.cc.includes(id) ? 'cc' : null);
-  const idsOf = (k) => (k === 'resp' ? (value.resp ? [value.resp] : []) : value[k]);
-  const move = (id, to) => {
-    const next = { resp: value.resp === id ? null : value.resp, col: value.col.filter((x) => x !== id), cc: value.cc.filter((x) => x !== id) };
-    if (to === 'resp') {
-      if (next.resp && next.resp !== id) next.col = [...next.col, next.resp]; // el anterior pasa a colaborar
-      next.resp = id;
-    } else next[to] = [...next[to], id];
-    onChange(next);
-    setOpen(null);
-    setQ('');
-  };
-  const remove = (k, id) => onChange({ ...value, ...(k === 'resp' ? { resp: null } : { [k]: value[k].filter((x) => x !== id) }) });
-  const needle = q.trim().toLowerCase();
-
-  return (
-    <section className="knx-tpg" aria-labelledby="knx-tpg-t">
-      <div className="knx-tpg-head"><h3 id="knx-tpg-t">Personas</h3><span>Cada persona va en un solo grupo</span></div>
-      {PEOPLE_GROUPS.map((g) => {
-        const ids = idsOf(g.key);
-        const isOpen = open === g.key;
-        const avail = people.filter((p) => !ids.includes(p.id) && (!needle || (p.name || '').toLowerCase().includes(needle)));
-        return (
-          <div key={g.key} className="knx-tpg-row">
-            <div><div className="knx-tpg-label">{g.label}</div><div className="knx-tpg-help">{g.help}</div></div>
-            <div className="knx-tpg-main">
-              <div className="knx-tpg-chips">
-                {ids.map((id) => (
-                  <span key={id} className={`knx-tpg-chip${g.key === 'resp' ? ' knx-tpg-chip--main' : ''}`}>
-                    <span className="knx-tpg-av" aria-hidden="true">{initials(nameOf(id))}</span>{nameOf(id)}
-                    {!disabled && <button type="button" aria-label={`Quitar a ${nameOf(id)}`} onClick={() => remove(g.key, id)}>×</button>}
-                  </span>
-                ))}
-                {!ids.length && <span className="knx-tpg-empty">{g.empty}</span>}
-                {!disabled && (
-                  <button type="button" className="knx-tpg-add" aria-expanded={isOpen} onClick={() => { setOpen(isOpen ? null : g.key); setQ(''); }}>
-                    {g.key === 'resp' && ids.length ? g.change : g.add}
-                  </button>
-                )}
-              </div>
-              {isOpen && (
-                <div className="knx-tpg-pick">
-                  <label htmlFor={`tpg-${g.key}`} className="knx-sr-only">Buscar persona</label>
-                  <input id={`tpg-${g.key}`} className="knx-dlg-input" placeholder="Buscar persona…" value={q} onChange={(e) => setQ(e.target.value)} autoFocus
-                    onKeyDown={(e) => { if (e.key === 'Escape') setOpen(null); }} />
-                  <ul>
-                    {avail.slice(0, 10).map((p) => {
-                      const w = whereOf(p.id);
-                      return (
-                        <li key={p.id}>
-                          <button type="button" onClick={() => move(p.id, g.key)}>
-                            <span className="knx-tpg-av knx-tpg-av--muted" aria-hidden="true">{initials(p.name)}</span>
-                            <span className="knx-tpg-name">{p.name || p.email}</span>
-                            {w && <span className="knx-tpg-from">Mover desde {GROUP_WHERE[w]}</span>}
-                          </button>
-                        </li>
-                      );
-                    })}
-                    {!avail.length && <li className="knx-tp-empty">{needle ? 'Nadie coincide.' : 'No hay más personas.'}</li>}
-                  </ul>
-                </div>
-              )}
-            </div>
-          </div>
-        );
-      })}
-    </section>
-  );
-}
-
 function TaskDetailPanel({ task, people, grupos, tipologias, statuses = TASK_STATUSES, canManage, canEdit = canManage, canDelete = canManage, canEditPeople = canManage, peopleGroups = false, documents = [], onUploadDocument, onDeleteDocument, onClose, onSave, onStatusChange, onDelete, feedbackSlot = null }) {
   const [closing, handleClose] = useSidePanelClose(onClose);
   const [nombre, setNombre] = useState(task.nombre);
@@ -1664,7 +1590,131 @@ function TipologiasManageModal({ tipologias, tasks, canManage, onAdd, onUpdate, 
   );
 }
 
-function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated, initialTab = null, backLabel = 'Volver a Proyectos' }) {
+// ── Cabecera del proyecto ────────────────────────────────────────────────────
+// Título con el estado como pastilla (el Director lo cambia desde ahí) y el resto de las acciones en
+// el menú «⋯»: mover de empresa, archivar y eliminar. Todo cambio pasa por confirmación (onAskChange).
+const STATUS_ASK = (name) => ({
+  activo: { title: 'Reactivar proyecto', message: `¿Estás seguro de reactivar «${name}»? El equipo podrá volver a crear y editar tareas.`, confirmLabel: 'Reactivar' },
+  pausado: { title: 'Pausar proyecto', message: `¿Estás seguro de pausar «${name}»? Mientras esté pausado nadie podrá crear ni editar tareas.`, confirmLabel: 'Pausar' },
+  completado: { title: 'Completar proyecto', message: `¿Estás seguro de marcar «${name}» como completado? Queda cerrado: no se podrán crear ni editar tareas hasta reactivarlo.`, confirmLabel: 'Completar' },
+});
+
+function useCloseOnOutside(open, setOpen) {
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const onKey = (e) => { if (e.key === 'Escape') setOpen(false); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [open, setOpen]);
+  return ref;
+}
+
+const IcoBuilding = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="1" /><path d="M9 7h1M14 7h1M9 11h1M14 11h1M9 15h1M14 15h1M10 21v-3h4v3" /></svg>;
+const IcoArchive = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1" /><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4" /></svg>;
+const IcoTrash = () => <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" /></svg>;
+
+function ProjectHeader({ meta, empresa, empresas, isDirector, busy, blockers, onBack, backLabel, onAskChange, onAskDelete }) {
+  const [statusOpen, setStatusOpen] = useState(false);
+  const [menu, setMenu] = useState(null); // null | 'main' | 'empresa'
+  const statusRef = useCloseOnOutside(statusOpen, setStatusOpen);
+  const menuRef = useCloseOnOutside(!!menu, (v) => { if (!v) setMenu(null); });
+  const tone = meta.status === 'activo' ? 'active' : meta.status === 'pausado' ? 'paused' : 'done';
+  const otherEmpresas = empresas.filter((x) => x.id !== meta.empresaId);
+  const canMove = isDirector && otherEmpresas.length > 0;
+
+  const askStatus = (status) => {
+    setStatusOpen(false);
+    setMenu(null);
+    if (status === meta.status) return;
+    onAskChange({ patch: { status }, ...STATUS_ASK(meta.name)[status] });
+  };
+  const askArchive = () => {
+    setMenu(null);
+    onAskChange({ patch: { status: 'completado' }, title: 'Archivar proyecto', confirmLabel: 'Archivar',
+      message: `¿Estás seguro de archivar «${meta.name}»? Queda como completado: se puede consultar, pero no se podrán crear ni editar tareas hasta reactivarlo.` });
+  };
+  const askMove = (target) => {
+    setMenu(null);
+    onAskChange({ patch: { empresaId: target.id }, title: 'Mover de empresa', confirmLabel: 'Mover',
+      message: `¿Estás seguro de mover «${meta.name}» a ${target.name}? Desde ahora solo lo verán quienes tengan ${target.name} asignada.` });
+  };
+
+  return (
+    <div className="knx-ph">
+      {onBack && <button type="button" className="knx-analisis-compare" onClick={onBack} style={{ marginBottom: 10 }}>← {backLabel}</button>}
+      <div className="knx-ph-row">
+        <div className="knx-ph-main">
+          <div className="knx-ph-title">
+            <h1>{meta.name}</h1>
+            <div className="knx-ph-status-wrap" ref={statusRef}>
+              {isDirector ? (
+                <button type="button" className={`knx-ph-status knx-ph-status--${tone}`} aria-haspopup="menu" aria-expanded={statusOpen} disabled={busy} onClick={() => setStatusOpen((v) => !v)}>
+                  <i aria-hidden="true" />{STATUS_LABEL[meta.status] ?? meta.status}
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="m6 9 6 6 6-6" /></svg>
+                </button>
+              ) : (
+                <span className={`knx-ph-status knx-ph-status--${tone}`}><i aria-hidden="true" />{STATUS_LABEL[meta.status] ?? meta.status}</span>
+              )}
+              {statusOpen && (
+                <div className="knx-ph-menu knx-ph-menu--left" role="menu">
+                  {Object.entries(STATUS_LABEL).map(([id, label]) => (
+                    <button key={id} type="button" role="menuitemradio" aria-checked={meta.status === id} className={meta.status === id ? 'is-current' : ''} onClick={() => askStatus(id)}>
+                      <i className={`knx-ph-dot knx-ph-dot--${id === 'activo' ? 'active' : id === 'pausado' ? 'paused' : 'done'}`} aria-hidden="true" />{label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+          <p className="knx-ph-sub">
+            {empresa && (
+              <>
+                <i className="knx-ph-sq" style={{ background: empresa.color }} aria-hidden="true" />
+                {canMove
+                  ? <button type="button" className="knx-ph-empresa" title="Mover a otra empresa" onClick={() => setMenu('empresa')}>{empresa.name}</button>
+                  : <span>{empresa.name}</span>}
+                <span aria-hidden="true"> · </span>
+              </>
+            )}
+            {meta.code ? <>{meta.code}<span aria-hidden="true"> · </span></> : null}
+            {meta.type || PROJECT_KIND_LABEL[meta.projectKind] || meta.projectKind}
+          </p>
+        </div>
+        {isDirector && (
+          <div className="knx-ph-more" ref={menuRef}>
+            <button type="button" className="knx-ph-more-btn" aria-label="Más acciones del proyecto" aria-haspopup="menu" aria-expanded={!!menu} disabled={busy} onClick={() => setMenu(menu ? null : 'main')}>
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.8" /><circle cx="12" cy="12" r="1.8" /><circle cx="19" cy="12" r="1.8" /></svg>
+            </button>
+            {menu === 'main' && (
+              <div className="knx-ph-menu" role="menu">
+                {canMove && <button type="button" role="menuitem" onClick={() => setMenu('empresa')}><IcoBuilding />Mover a otra empresa</button>}
+                {meta.status !== 'completado' && <button type="button" role="menuitem" onClick={askArchive}><IcoArchive />Archivar</button>}
+                <hr />
+                <button type="button" role="menuitem" className="knx-ph-danger" disabled={blockers.length > 0}
+                  title={blockers.length ? `Solo se puede eliminar un proyecto vacío: este ${blockers.join(', ')}. Puedes archivarlo.` : undefined}
+                  onClick={() => { setMenu(null); onAskDelete(); }}><IcoTrash />Eliminar</button>
+                {blockers.length > 0 && <p className="knx-ph-menu-note">Solo proyectos sin tareas ni documentos.</p>}
+              </div>
+            )}
+            {menu === 'empresa' && (
+              <div className="knx-ph-menu" role="menu">
+                <p className="knx-ph-menu-head">Mover a</p>
+                {otherEmpresas.map((x) => (
+                  <button key={x.id} type="button" role="menuitem" onClick={() => askMove(x)}><i className="knx-ph-sq" style={{ background: x.color }} aria-hidden="true" />{x.name}</button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated, onDeleted, initialTab = null, backLabel = 'Volver a Proyectos' }) {
   const empresas = useMyEmpresas(tenant);
   const [detailsError, setDetailsError] = useState(null);
   const [ptab, setPtab] = useState(initialTab);
@@ -1687,6 +1737,8 @@ function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated,
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState(null);
   const [removeTaskTarget, setRemoveTaskTarget] = useState(null);
+  const [confirmDeleteProject, setConfirmDeleteProject] = useState(false);
+  const [pendingChange, setPendingChange] = useState(null); // { patch, title, message, confirmLabel } a confirmar
 
   // Los fallos acá son casi siempre transitorios (Notion/Redis con un hiccup momentáneo, ver
   // bug reportado en prod) — reintentar un par de veces antes de rendirse resuelve la mayoría
@@ -1955,7 +2007,8 @@ function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated,
     const res = await fetch(`/api/kai-next/${tenant}/projects/${projectId}/tasks`, {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     });
-    if (res.ok) load();
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'No se pudo crear la tarea.');
+    load();
   };
 
   const deleteTask = async (taskId) => {
@@ -2027,6 +2080,22 @@ function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated,
     await deleteTask(taskId);
   };
 
+  // Eliminar: solo Director y solo con el proyecto vacío (el servidor lo vuelve a verificar).
+  const deleteProjectNow = async () => {
+    setConfirmDeleteProject(false);
+    setSavingDetails(true);
+    setDetailsError(null);
+    try {
+      const res = await fetch(`/api/kai-next/${tenant}/projects/${projectId}`, { method: 'DELETE' });
+      if (res.ok) { onDeleted?.(projectId); return; }
+      setDetailsError((await res.json().catch(() => ({}))).error || 'No se pudo eliminar.');
+    } catch {
+      setDetailsError('Error de conexión.');
+    } finally {
+      setSavingDetails(false);
+    }
+  };
+
   const updateDetails = async (patch) => {
     setSavingDetails(true);
     setDetailsError(null);
@@ -2045,54 +2114,21 @@ function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated,
 
   return (
     <>
-      <div className="knx-analisis-top">
-        <div className="knx-analisis-head">
-          {onBack && <button type="button" className="knx-analisis-compare" onClick={onBack} style={{ marginBottom: 10 }}>← {backLabel}</button>}
-          <h1>{meta.name}</h1>
-          <p>
-            {empresaOfProject && <span className="knx-project-empresa knx-project-empresa--inline"><i style={{ background: empresaOfProject.color }} />{empresaOfProject.name} · </span>}
-            {meta.code ? `${meta.code} · ` : ''}{meta.type || PROJECT_KIND_LABEL[meta.projectKind] || meta.projectKind}
-          </p>
-        </div>
-        <div className="knx-analisis-controls">
-          <span className={`knx-activity-status knx-activity-status--${meta.status === 'activo' ? 'active' : meta.status === 'pausado' ? 'ready' : 'finished'}`}>
-            {STATUS_LABEL[meta.status] ?? meta.status}
-          </span>
-          {level.isDirectorLevel && (
-            <select
-              className="knx-canvas-meta-select"
-              style={{ width: 'auto' }}
-              value={meta.status}
-              disabled={savingDetails}
-              onChange={(e) => updateDetails({ status: e.target.value })}
-            >
-              {Object.entries(STATUS_LABEL).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
-            </select>
-          )}
-          {/* Mover de empresa: solo el Director, y solo entre empresas que tiene asignadas. */}
-          {level.isDirectorLevel && empresas.length > 1 && (
-            <select
-              className="knx-canvas-meta-select"
-              style={{ width: 'auto' }}
-              aria-label="Empresa del proyecto"
-              value={meta.empresaId ?? ''}
-              disabled={savingDetails}
-              onChange={(e) => {
-                const target = empresas.find((x) => x.id === e.target.value);
-                if (target && confirm(`¿Mover «${meta.name}» a ${target.name}? Lo verán solo quienes tengan esa empresa asignada.`)) {
-                  updateDetails({ empresaId: target.id });
-                }
-              }}
-            >
-              {!meta.empresaId && <option value="">Sin empresa</option>}
-              {empresas.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
-            </select>
-          )}
-        </div>
-      </div>
+      <ProjectHeader
+        meta={meta}
+        empresa={empresaOfProject}
+        empresas={empresas}
+        isDirector={!!level.isDirectorLevel}
+        busy={savingDetails}
+        blockers={[tasks.length && 'tiene tareas', documents.length && 'tiene documentos', tests.length && 'tiene pruebas', (partidas.length || gastos.length) && 'tiene partidas o gastos'].filter(Boolean)}
+        onBack={onBack}
+        backLabel={backLabel}
+        onAskChange={setPendingChange}
+        onAskDelete={() => setConfirmDeleteProject(true)}
+      />
       {detailsError && <p className="knx-canvas-error" style={{ marginBottom: 12 }}>{detailsError}</p>}
 
-      {inactive && <p className="knx-canvas-error" style={{ marginBottom: 12 }}>Este proyecto está {meta.status} — reactivalo para poder gestionar tareas.</p>}
+      {inactive && <p className="knx-canvas-error" style={{ marginBottom: 12 }}>Este proyecto está {meta.status}: reactívalo para poder gestionar tareas.</p>}
 
       {!isDesarrollo && <ProjectTabsNav tabs={projectTabs} active={activeTab} onChange={setPtab} />}
 
@@ -2297,7 +2333,7 @@ function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated,
               </div>
             );
           })()}
-          {newTaskOpen && <NewTaskQuickModal people={people} grupos={grupos} tipologias={tipologias} statuses={taskStatuses} onCreate={createTask} onClose={() => setNewTaskOpen(false)} />}
+          {newTaskOpen && <NewTaskQuickModal people={people} grupos={grupos} tipologias={tipologias} statuses={taskStatuses} peopleGroups={meta.projectKind === 'seguimiento'} onCreate={createTask} onClose={() => setNewTaskOpen(false)} />}
           {tipologiasModalOpen && (
             <TipologiasManageModal
               tipologias={tipologias}
@@ -2447,6 +2483,22 @@ function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated,
           )}
         />
       )}
+      <KaiNextConfirmDialog
+        open={!!pendingChange}
+        title={pendingChange?.title}
+        message={pendingChange?.message}
+        confirmLabel={pendingChange?.confirmLabel}
+        tone="primary"
+        onConfirm={() => { const p = pendingChange.patch; setPendingChange(null); updateDetails(p); }}
+        onCancel={() => setPendingChange(null)}
+      />
+      <KaiNextConfirmDialog
+        open={confirmDeleteProject}
+        title="Eliminar proyecto"
+        message={`¿Eliminar «${meta.name}»? No tiene tareas ni documentos. No se puede deshacer.`}
+        onConfirm={deleteProjectNow}
+        onCancel={() => setConfirmDeleteProject(false)}
+      />
       <KaiNextConfirmDialog
         open={!!removeTaskTarget}
         title="Eliminar tarea"
@@ -2693,6 +2745,11 @@ export default function KaiNextProjects({
                 ? () => { window.location.href = `${basePath}/${tenant}/${backFrom}`; }
                 : isTeamMember ? undefined : () => setActiveProjectId(null)}
               onUpdated={() => { /* el detalle se recarga solo */ }}
+              onDeleted={(deletedId) => {
+                if (backFrom) { window.location.href = `${basePath}/${tenant}/${backFrom}`; return; }
+                setProjects((prev) => prev.filter((p) => p.id !== deletedId));
+                setActiveProjectId(null);
+              }}
             />
           ) : isTeamMember ? (
             <p className="knx-knowledge-empty">Todavía no tienes proyectos asignados.</p>

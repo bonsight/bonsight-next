@@ -24,10 +24,7 @@ export default async function KaiNextMeetingsPage({ params }) {
   const host = (await headers()).get('host') ?? '';
   const basePath = kaiNextBasePath(host);
 
-  // Igual que Proyecto de Desarrollo (lib/kaiNext/projects.js): solo existe bajo el tenant
-  // bonsight — una visita directa a la URL de otro tenant redirige, mismo criterio que si
-  // 'proyectos' estuviera apagado para ese tenant.
-  if (tenant !== 'bonsight') redirect(`${basePath}/${tenant}`);
+  // Reuniones existe en todos los tenants (antes solo bonsight); lo controla el permiso 'reuniones'.
 
   // Si además hay una sesión de tenant activa (se logueó explícito como ese usuario — ej.
   // para probar qué ve un cliente puntual), esa identidad más específica gana sobre la sesión

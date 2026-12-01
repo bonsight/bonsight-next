@@ -20,6 +20,7 @@ export async function POST(req, { params }) {
     });
     const notify = { actorId: ctx.identity.personId, actorName: ctx.actor };
     await notifyEmpresaTask(tenant, ctx.empresa, task, 'asignada', { ...notify, newResponsables: task.responsables });
+    if (task.enCopia?.length) await notifyEmpresaTask(tenant, ctx.empresa, task, 'copia', { ...notify, newCopia: task.enCopia });
     if (task.status === 'review') await notifyEmpresaTask(tenant, ctx.empresa, task, 'revision', notify);
     return Response.json({ task });
   } catch (err) {

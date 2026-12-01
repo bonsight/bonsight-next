@@ -2,6 +2,8 @@ import { isAuthorizedForTenant, getCurrentKaiNextIdentity } from '@/lib/kaiNext/
 import { isSectionAllowed } from '@/lib/kaiNext/capabilities';
 import { resolveProjectAccessLevel, getProjectMeta } from '@/lib/kaiNext/projects';
 import { listDevTasks, addDevTask, updateDevTask, removeDevTask } from '@/lib/kaiNext/devTasks';
+import { after } from 'next/server';
+import { notifyMeetingTask } from '@/lib/kaiNext/notifications';
 import { tryCreateGoogleTask, setGoogleTaskDone, setGoogleTaskDue, deleteGoogleTask } from '@/lib/kai/tasks';
 
 // Mismo gate que .../dev-meetings/route.js — Tasks vive adentro de Reuniones, no tiene permiso
@@ -72,6 +74,7 @@ export async function POST(req, { params }) {
     projectId: projectId || null, projectName,
     createdById: identity.personId ?? null, createdByName: identity.personName ?? null, createdByEmail: identity.personEmail ?? null,
   });
+  after(() => notifyMeetingTask(tenant, task, { actorId: identity.personId, actorName: identity.personName }));
   return Response.json({ task });
 }
 

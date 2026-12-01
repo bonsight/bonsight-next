@@ -39,7 +39,8 @@ export async function renderEmpresasPage({ params }) {
       empresaId={empresaId}
       people={people.filter((u) => u.active !== false).map((u) => {
         const { id, name, empresaIds } = sanitizeTenantUser(u);
-        return { id, name, empresaIds: empresaIds ?? [], role: u.access?.kaiNext ? roleOf(u) : null };
+        // empresaIds null = sin restricción (todas las empresas), igual que empresaAllows.
+        return { id, name, empresaIds: Array.isArray(empresaIds) ? empresaIds : null, role: u.access?.kaiNext ? roleOf(u) : null };
       })}
     />
   );

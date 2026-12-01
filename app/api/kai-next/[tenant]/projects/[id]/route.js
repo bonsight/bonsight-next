@@ -1,6 +1,6 @@
 import { isAuthorizedForTenant, getCurrentKaiNextIdentity } from '@/lib/kaiNext/auth';
 import { isSectionAllowed } from '@/lib/kaiNext/capabilities';
-import { getProject, getProjectMeta, updateProjectDetails, setProjectSupervisors, resolveProjectAccessLevel, supervisesProject, feedbackVisibleToMember } from '@/lib/kaiNext/projects';
+import { getProject, getProjectMeta, updateProjectDetails, projectDeleteBlockers, deleteProject, setProjectSupervisors, resolveProjectAccessLevel, supervisesProject, feedbackVisibleToMember } from '@/lib/kaiNext/projects';
 import { getRoadmap } from '@/lib/kaiNext/devStore';
 import { listTenantUsers } from '@/lib/kai/tenantUsers';
 import { logProjectAction } from '@/lib/kaiNext/audit';
@@ -162,4 +162,32 @@ export async function PATCH(req, { params }) {
   } catch (err) {
     return Response.json({ error: err.message }, { status: 400 });
   }
+}
+
+// Eliminar un proyecto: solo un Director, y solo si está vacío (sin tareas ni documentos, ver
+// projectDeleteBlockers). Si tiene contenido se inactiva desde el selector de estado.
+export async function DELETE(req, { params }) {
+  const { tenant, id } = await params;
+  if (!(await isAuthorizedForTenant(tenant))) {
+    return Response.json({ error: 'No autorizado.' }, { status: 401 });
+  }
+  const identity = await getCurrentKaiNextIdentity(tenant);
+  if (!isSectionAllowed(identity.access, 'proyectos')) {
+    return Response.json({ error: 'Proyectos no está habilitado para tu usuario.' }, { status: 403 });
+  }
+  const meta = await getProjectMeta(tenant, id);
+  if (!meta) return Response.json({ error: 'Proyecto no encontrado.' }, { status: 404 });
+  if (!empresaAllows(identity.empresaIds, meta)) {
+    return Response.json({ error: 'No tienes acceso a este proyecto.' }, { status: 403 });
+  }
+  if (!resolveProjectAccessLevel(identity).isDirectorLevel) {
+    return Response.json({ error: 'Solo un Director puede eliminar proyectos.' }, { status: 403 });
+  }
+  const blockers = await projectDeleteBlockers(tenant, meta);
+  if (blockers.length) {
+    return Response.json({ error: `No se puede eliminar: el proyecto ${blockers.join(', ')}. Puedes pausarlo o completarlo.`, blockers }, { status: 409 });
+  }
+  await deleteProject(tenant, meta);
+  await logProjectAction(tenant, identity, { project: meta, action: 'Eliminó el proyecto', detail: meta.name }).catch(() => null);
+  return Response.json({ ok: true });
 }

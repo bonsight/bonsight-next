@@ -102,7 +102,8 @@ async function gate(tenant, projectId, { readOnly = false } = {}) {
   let projectName = null;
   if (projectId) {
     const meta = await getProjectMeta(tenant, projectId);
-    if (!meta || meta.projectKind !== 'desarrollo') return { error: Response.json({ error: 'Proyecto no encontrado.' }, { status: 404 }) };
+    // En Bonsight las reuniones cuelgan de proyectos de Desarrollo; en los demás tenants, de cualquiera.
+    if (!meta || (tenant === 'bonsight' && meta.projectKind !== 'desarrollo')) return { error: Response.json({ error: 'Proyecto no encontrado.' }, { status: 404 }) };
     if (!empresaAllows(identity.empresaIds, meta) || (level.isSupervisorLevel && !level.isDirectorLevel && !meta.supervisorIds?.includes(identity.personId))) {
       return { error: Response.json({ error: 'No tienes acceso a las reuniones de este proyecto.' }, { status: 403 }) };
     }

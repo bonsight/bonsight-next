@@ -12,6 +12,7 @@ export async function PATCH(req, { params }) {
     });
     const notify = { actorId: ctx.identity.personId, actorName: ctx.actor };
     if (result.addedResponsables.length) await notifyEmpresaTask(tenant, ctx.empresa, result.task, 'asignada', { ...notify, newResponsables: result.addedResponsables });
+    if (result.addedCopia?.length) await notifyEmpresaTask(tenant, ctx.empresa, result.task, 'copia', { ...notify, newCopia: result.addedCopia });
     if (result.enteredReview) await notifyEmpresaTask(tenant, ctx.empresa, result.task, 'revision', notify);
     if (result.validated) await notifyEmpresaTask(tenant, ctx.empresa, result.task, 'validada', notify);
     return Response.json({ task: result.task, sentToReview: result.sentToReview });

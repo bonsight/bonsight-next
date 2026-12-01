@@ -42,8 +42,14 @@ export async function GET(req, { params }) {
       ]);
       const team = new Set(roster.map((u) => u.email?.toLowerCase()).filter(Boolean));
       const isTeam = (email) => !email || email === KAI_EMAIL || team.has(email) || email.endsWith(TEAM_DOMAIN);
+      // El calendario de kai@bonsight.co es compartido entre tenants. Bonsight ve las invitaciones
+      // de clientes (organizador fuera del equipo); los demás tenants solo las que organiza alguien
+      // de SU equipo que no sea de Bonsight, para no mostrarles reuniones de otros clientes.
+      const offered = tenant === 'bonsight'
+        ? (e) => !isTeam(e.organizer?.toLowerCase())
+        : (e) => { const o = e.organizer?.toLowerCase(); return !!o && team.has(o) && !o.endsWith(TEAM_DOMAIN); };
       return events
-        .filter((e) => !isTeam(e.organizer?.toLowerCase()))
+        .filter(offered)
         .map((e) => ({ id: e.id, recurringEventId: e.recurringEventId, title: e.title, start: e.start, end: e.end, organizer: e.organizer, meet: e.meet ? { meetLink: e.meet.meetLink ?? null } : null, attendees: e.attendees }));
     }),
     listDevMeetings(tenant),

@@ -3525,6 +3525,16 @@
   background: #A5301F;
 }
 
+.knx-confirm-primary {
+  border: none;
+  background: var(--knx-green, #0B4D3C);
+  color: #FFFFFF;
+}
+
+.knx-confirm-primary:hover {
+  filter: brightness(1.1);
+}
+
 /* ── Reporte compartido (público, sin sesión) ───────────────────────────── */
 
 .knx-report-page {
@@ -6140,11 +6150,8 @@
   grid-template-columns: 48px repeat(7, minmax(0, 1fr));
   border-bottom: 2px solid var(--knx-border);
   background: var(--knx-sidebar-bg);
-  /* Si un día se expande con "Ver menos"/"+N más" más allá de TASKS_PER_DAY_VISIBLE, el carril
-     entero (misma fila de grid para los 7 días) crecía con él y le comía espacio a la grilla de
-     horas — con esto, lo que no entra scrollea adentro del carril en vez de inflar la fila. */
-  max-height: 168px;
-  overflow-y: auto;
+  /* Altura fija: cada día muestra TASKS_PER_DAY_VISIBLE y el resto va en la ventana flotante
+     (.knx-week-daypop), así no hay un segundo scroll dentro del carril. */
 }
 
 .knx-week-lane-label {
@@ -11571,3 +11578,55 @@ select.knx-dlg-input { padding: 8px; }
 .knx-av-foot { flex: none; justify-content: center; padding: 0; }
 .knx-av-more { width: 100%; background: #fff; border: 0; padding: 14px 18px; font: inherit; font-size: 14px; font-weight: 700; color: #0B4A3C; cursor: pointer; }
 .knx-av-more:hover { background: #F3F7F5; }
+
+/* Eliminar proyecto vacío desde la tarjeta de Empresas (solo Director) */
+.knx-mini-del { position: absolute; top: 10px; right: 10px; z-index: 1; width: 30px; height: 30px; border-radius: 8px; border: 1px solid transparent; background: #fff; color: #8A9993; display: flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0.75; }
+.knx-mini-wrap:hover .knx-mini-del { opacity: 1; }
+.knx-mini-del:hover, .knx-mini-del:focus-visible { color: #B4382F; border-color: #F1C9C3; background: #FDF3F1; opacity: 1; }
+
+/* Cabecera del proyecto: título + estado como pastilla, empresa en la bajada y acciones en «⋯» */
+.knx-ph { margin-bottom: 20px; }
+.knx-ph-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; }
+.knx-ph-main { min-width: 0; }
+.knx-ph-title { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 8px; }
+.knx-ph-title h1 { margin: 0; font-size: 30px; font-weight: 600; letter-spacing: -0.02em; }
+.knx-ph-status-wrap { position: relative; }
+.knx-ph-status { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 999px; border: 0; font: inherit; font-size: 13px; font-weight: 500; line-height: 1.2; }
+button.knx-ph-status { cursor: pointer; }
+button.knx-ph-status:hover { filter: brightness(0.97); }
+.knx-ph-status i, .knx-ph-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; display: inline-block; flex-shrink: 0; }
+.knx-ph-status--active { background: #DDF2E4; color: #1E6B3A; }
+.knx-ph-status--paused { background: #FBEFD5; color: #8A5A0B; }
+.knx-ph-status--done { background: #ECEFEE; color: #4F5D58; }
+.knx-ph-dot--active { background: #2E9E57; }
+.knx-ph-dot--paused { background: #D19A2A; }
+.knx-ph-dot--done { background: #8A9993; }
+.knx-ph-sub { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; font-size: 15px; color: var(--knx-text-muted); line-height: 1.5; }
+.knx-ph-sq { width: 10px; height: 10px; border-radius: 2px; display: inline-block; margin-right: 4px; flex-shrink: 0; }
+.knx-ph-empresa { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; text-decoration: underline dotted; text-underline-offset: 4px; }
+.knx-ph-empresa:hover { color: var(--knx-text); }
+.knx-ph-more { position: relative; flex-shrink: 0; }
+.knx-ph-more-btn { width: 40px; height: 36px; border-radius: 10px; border: 1px solid var(--knx-border); background: #fff; color: var(--knx-text); display: flex; align-items: center; justify-content: center; cursor: pointer; }
+.knx-ph-more-btn:hover, .knx-ph-more-btn[aria-expanded="true"] { background: var(--knx-sidebar-bg); }
+.knx-ph-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 30; min-width: 230px; padding: 6px; background: #fff; border: 1px solid var(--knx-border); border-radius: 12px; box-shadow: 0 10px 30px rgba(11, 16, 32, 0.12); }
+.knx-ph-menu--left { right: auto; left: 0; min-width: 170px; }
+.knx-ph-menu button { width: 100%; display: flex; align-items: center; gap: 10px; padding: 9px 10px; border: 0; border-radius: 8px; background: none; font: inherit; font-size: 14px; color: var(--knx-text); text-align: left; cursor: pointer; }
+.knx-ph-menu button:hover:not(:disabled) { background: var(--knx-sidebar-bg); }
+.knx-ph-menu button:disabled { opacity: 0.45; cursor: not-allowed; }
+.knx-ph-menu button.is-current { font-weight: 600; }
+.knx-ph-menu hr { border: 0; border-top: 1px solid var(--knx-border); margin: 6px 4px; }
+.knx-ph-menu .knx-ph-danger { color: #B4382F; }
+.knx-ph-menu .knx-ph-danger:hover:not(:disabled) { background: #FDF3F1; }
+.knx-ph-menu-note { margin: 2px 10px 6px; font-size: 12px; color: var(--knx-text-muted); }
+.knx-ph-menu-head { margin: 4px 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: var(--knx-text-muted); }
+@media (max-width: 768px) { .knx-ph-title h1 { font-size: 24px; } }
+
+/* Ventana flotante con todas las tareas de un día («+N más» en la vista Semana) */
+.knx-week-lane-col { position: relative; }
+.knx-week-daypop { position: absolute; top: 4px; left: 4px; z-index: 30; width: 280px; max-height: 340px; display: flex; flex-direction: column; gap: 6px; padding: 10px; background: #fff; border: 1px solid var(--knx-border); border-radius: 12px; box-shadow: 0 12px 32px rgba(11, 16, 32, 0.16); }
+.knx-week-daypop--right { left: auto; right: 4px; }
+.knx-week-daypop-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--knx-text); text-transform: capitalize; }
+.knx-week-daypop-head button { border: 0; background: none; width: 26px; height: 26px; border-radius: 6px; font-size: 18px; line-height: 1; color: var(--knx-text-muted); cursor: pointer; }
+.knx-week-daypop-head button:hover { background: var(--knx-sidebar-bg); }
+.knx-week-daypop-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; min-height: 0; }
+.knx-week-task--full .knx-week-task-title { white-space: normal; }

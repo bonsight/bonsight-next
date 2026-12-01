@@ -856,16 +856,21 @@ function WeekCalendarView({ meetings, weekStart, meOnly, userEmail, userName, on
   const now = new Date();
   const todayIso = toDateInput(now);
   const days = [0, 1, 2, 3, 4, 5, 6].map((i) => addDays(weekStart, i));
-  // Carril de tareas: colapsable entero (laneOpen) y, dentro de cada día, expandible por
-  // separado más allá de TASKS_PER_DAY_VISIBLE (expandedDays, un Set de fechas YYYY-MM-DD).
+  // Carril de tareas: colapsable entero (laneOpen). Cada día muestra TASKS_PER_DAY_VISIBLE y el
+  // resto se ve en una ventana flotante («+N más» → dayPopover, fecha YYYY-MM-DD): la fila tiene
+  // altura fija y nunca scrollea por dentro.
   const [laneOpen, setLaneOpen] = useState(true);
-  const [expandedDays, setExpandedDays] = useState(new Set());
+  const [dayPopover, setDayPopover] = useState(null);
+  const dayPopoverRef = useRef(null);
   const [taskPopover, setTaskPopover] = useState(null); // { task, rect } | null
-  const toggleExpanded = (dateStr) => setExpandedDays((prev) => {
-    const next = new Set(prev);
-    next.has(dateStr) ? next.delete(dateStr) : next.add(dateStr);
-    return next;
-  });
+  useEffect(() => {
+    if (!dayPopover) return;
+    const onDown = (e) => { if (dayPopoverRef.current && !dayPopoverRef.current.contains(e.target)) setDayPopover(null); };
+    const onKey = (e) => { if (e.key === 'Escape') setDayPopover(null); };
+    document.addEventListener('mousedown', onDown);
+    document.addEventListener('keydown', onKey);
+    return () => { document.removeEventListener('mousedown', onDown); document.removeEventListener('keydown', onKey); };
+  }, [dayPopover]);
   const scrollRef = useRef(null);
   const hourGridRef = useRef(null);
   // Arrastrar selecciona un rango (como Google Calendar) en vez de solo un bloque fijo de 30min
@@ -989,41 +994,53 @@ function WeekCalendarView({ meetings, weekStart, meOnly, userEmail, userName, on
             Tareas
           </button>
         </div>
-        {days.map((d) => {
+        {days.map((d, dayIdx) => {
           const dateStr = toDateInput(d);
           const dayTasks = myTasks.filter((t) => t.date === dateStr).sort((a, b) => Number(a.done) - Number(b.done));
           const pending = dayTasks.filter((t) => !t.done).length;
-          const expanded = expandedDays.has(dateStr);
-          const shown = expanded ? dayTasks : dayTasks.slice(0, TASKS_PER_DAY_VISIBLE);
+          const extra = dayTasks.length - TASKS_PER_DAY_VISIBLE;
+          const renderTask = (t, inPopover = false) => {
+            const urgency = taskUrgency(t, todayIso);
+            const dl = deadlineLabel(t, todayIso);
+            return (
+              <div key={t.id} className={`knx-week-task${t.done ? ' knx-week-task--done' : ''}${urgency === 'over' ? ' knx-week-task--over' : ''}${inPopover ? ' knx-week-task--full' : ''}`}>
+                <input type="checkbox" checked={t.done} onChange={(e) => { e.stopPropagation(); onToggleTask(t); }} aria-label={`Tarea: ${t.title}`} />
+                <button
+                  type="button" className="knx-week-task-main"
+                  onClick={(e) => { setTaskPopover({ task: t, rect: e.currentTarget.getBoundingClientRect() }); if (inPopover) setDayPopover(null); }}
+                >
+                  <span className="knx-week-task-title">{t.time ? `${t.time} · ` : ''}{t.title}</span>
+                  {dl && <span className={`knx-week-task-deadline${dl.urgency ? ` knx-week-task-deadline--${dl.urgency}` : ''}`}>⚑ {dl.text}</span>}
+                </button>
+                {t.responsableName && <Avatar name={t.responsableName} size={24} />}
+              </div>
+            );
+          };
           return (
             <div key={dateStr} className="knx-week-lane-col">
               {!laneOpen ? (
                 pending > 0 && <span className="knx-week-lane-summary">{pending} pendiente{pending !== 1 ? 's' : ''}</span>
               ) : (
                 <>
-                  {shown.map((t) => {
-                    const urgency = taskUrgency(t, todayIso);
-                    const dl = deadlineLabel(t, todayIso);
-                    return (
-                      <div key={t.id} className={`knx-week-task${t.done ? ' knx-week-task--done' : ''}${urgency === 'over' ? ' knx-week-task--over' : ''}`}>
-                        <input type="checkbox" checked={t.done} onChange={(e) => { e.stopPropagation(); onToggleTask(t); }} aria-label={`Tarea: ${t.title}`} />
-                        <button
-                          type="button" className="knx-week-task-main"
-                          onClick={(e) => setTaskPopover({ task: t, rect: e.currentTarget.getBoundingClientRect() })}
-                        >
-                          <span className="knx-week-task-title">{t.time ? `${t.time} · ` : ''}{t.title}</span>
-                          {dl && <span className={`knx-week-task-deadline${dl.urgency ? ` knx-week-task-deadline--${dl.urgency}` : ''}`}>⚑ {dl.text}</span>}
-                        </button>
-                        {t.responsableName && <Avatar name={t.responsableName} size={24} />}
-                      </div>
-                    );
-                  })}
-                  {dayTasks.length > TASKS_PER_DAY_VISIBLE && (
-                    <button type="button" className="knx-week-lane-more" onClick={() => toggleExpanded(dateStr)}>
-                      {expanded ? 'Ver menos' : `+${dayTasks.length - TASKS_PER_DAY_VISIBLE} más`}
+                  {dayTasks.slice(0, TASKS_PER_DAY_VISIBLE).map((t) => renderTask(t))}
+                  {extra > 0 ? (
+                    <button type="button" className="knx-week-lane-more" aria-haspopup="dialog" aria-expanded={dayPopover === dateStr}
+                      onClick={() => setDayPopover(dayPopover === dateStr ? null : dateStr)}>
+                      +{extra} más
                     </button>
+                  ) : (
+                    <button type="button" className="knx-week-task-add" onClick={() => onOpenTaskModal(dateStr)}>+ Tarea</button>
                   )}
-                  <button type="button" className="knx-week-task-add" onClick={() => onOpenTaskModal(dateStr)}>+ Tarea</button>
+                  {dayPopover === dateStr && (
+                    <div ref={dayPopoverRef} className={`knx-week-daypop${dayIdx > 3 ? ' knx-week-daypop--right' : ''}`} role="dialog" aria-label={`Tareas del ${d.toLocaleDateString('es', { weekday: 'long', day: 'numeric' })}`}>
+                      <div className="knx-week-daypop-head">
+                        <span>{d.toLocaleDateString('es', { weekday: 'short' }).replace('.', '')} {d.getDate()} · {dayTasks.length} tareas</span>
+                        <button type="button" aria-label="Cerrar" onClick={() => setDayPopover(null)}>×</button>
+                      </div>
+                      <div className="knx-week-daypop-list">{dayTasks.map((t) => renderTask(t, true))}</div>
+                      <button type="button" className="knx-week-task-add" onClick={() => { setDayPopover(null); onOpenTaskModal(dateStr); }}>+ Tarea</button>
+                    </div>
+                  )}
                 </>
               )}
             </div>
@@ -1800,7 +1817,8 @@ export default function KaiNextMeetings({ tenant, tenantName, basePath, userName
     fetch(`/api/kai-next/${tenant}/dev-meetings/external-contacts`).then((r) => r.json()).then((d) => setExternalContacts(d.contacts ?? [])).catch(() => null);
     fetch(`/api/kai-next/${tenant}/projects`).then((r) => r.json())
       .then((d) => {
-        setProjects((d.projects ?? []).filter((p) => p.projectKind === 'desarrollo'));
+        // Bonsight: reuniones de proyectos de Desarrollo. Otros tenants (Sesuveca): cualquier proyecto.
+        setProjects((d.projects ?? []).filter((p) => tenant !== 'bonsight' || p.projectKind === 'desarrollo'));
         // Las tareas (a diferencia de las reuniones) pueden colgar de cualquier tipo de
         // proyecto, no solo 'desarrollo' — por eso van con la lista completa, sin filtrar.
         setAllProjects(d.projects ?? []);

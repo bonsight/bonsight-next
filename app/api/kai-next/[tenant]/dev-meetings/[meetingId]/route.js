@@ -6,6 +6,8 @@ import { resolveProjectAccessLevel, getProjectMeta } from '@/lib/kaiNext/project
 import { listTenantUsers } from '@/lib/kai/tenantUsers';
 import { tryCreateGoogleTask } from '@/lib/kai/tasks';
 import { addDevTask } from '@/lib/kaiNext/devTasks';
+import { after } from 'next/server';
+import { notifyMeetingTask } from '@/lib/kaiNext/notifications';
 import { acceptKnowledgeItem, acceptDecision } from '@/lib/kai/meetingAnalysis';
 import { scheduleKai, unscheduleKai, processKaiRecording } from '@/lib/kaiNext/meetingBot';
 import { getBot, recordingMedia } from '@/lib/kaiNext/recall';
@@ -140,6 +142,7 @@ export async function POST(req, { params }) {
           createdById: identity.personId ?? null, createdByName: identity.personName ?? null, createdByEmail: identity.personEmail ?? null,
         });
         await save({ analysis: { ...analysis, tasks: analysis.tasks.map((x) => (x.id === t.id ? { ...x, status: 'accepted', devTaskId: created.id, createdFor: rName } : x)) } });
+        after(() => notifyMeetingTask(tenant, created, { actorId: identity.personId, actorName: identity.personName, meetingTitle: meeting.title }));
         return Response.json({ ok: true, task: created });
       }
       case 'dismiss_task':

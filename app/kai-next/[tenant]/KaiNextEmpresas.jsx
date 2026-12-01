@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from 'react';
 import KaiNextSidebar from './KaiNextSidebar';
 import KaiNextConfirmDialog from './KaiNextConfirmDialog';
 import KaiNextTaskCanvas from './KaiNextTaskCanvas';
+import TaskPeopleGroups from './KaiNextTaskPeople';
 import { useEmpresaScope } from '@/lib/kaiNext/useEmpresaScope';
 
 // Pantallas de un tenant con empresas (ver lib/kaiNext/empresas.js):
@@ -208,7 +209,27 @@ function TeamRow({ tenant, p, people, team, empresaName, adminHref, onChanged })
 
 function ProjectsByKind({ tenant, ps, projectHref, empresaById, showEmpresa, people = [], team = null, adminHref = null, onChanged }) {
   const kinds = KIND_ORDER.filter((k) => ps.some((p) => p.projectKind === k));
-  return kinds.map((k) => {
+  const [deleting, setDeleting] = useState(null); // proyecto a confirmar
+  const [deleteErr, setDeleteErr] = useState(null);
+  // Eliminar: solo Director y solo proyectos vacíos (el servidor verifica también documentos).
+  const confirmDelete = async () => {
+    const p = deleting;
+    setDeleting(null);
+    const { error } = await sendJson(`/api/kai-next/${tenant}/projects/${p.id}`, 'DELETE');
+    if (error) setDeleteErr(error);
+    else { setDeleteErr(null); onChanged?.(); }
+  };
+  return (
+    <>
+      {deleteErr && <p className="knx-emp-err">{deleteErr}</p>}
+      <KaiNextConfirmDialog
+        open={!!deleting}
+        title="Eliminar proyecto"
+        message={deleting ? `¿Estás seguro de eliminar «${deleting.name}»? No tiene ${KIND_UNIT[deleting.projectKind]?.[1] ?? 'contenido'}. No se puede deshacer.` : ''}
+        onConfirm={confirmDelete}
+        onCancel={() => setDeleting(null)}
+      />
+      {kinds.map((k) => {
     const list = ps.filter((p) => p.projectKind === k);
     return (
       <div key={k} className="knx-emps-kind">
@@ -218,6 +239,11 @@ function ProjectsByKind({ tenant, ps, projectHref, empresaById, showEmpresa, peo
             const pct = p.progress.total ? Math.round((p.progress.done / p.progress.total) * 100) : 0;
             return (
               <div key={p.id} className="knx-mini-wrap">
+              {team?.canDelete && !p.progress.total && (
+                <button type="button" className="knx-mini-del" aria-label={`Eliminar ${p.name}`} title="Eliminar proyecto" onClick={() => { setDeleteErr(null); setDeleting(p); }}>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6M10 11v6M14 11v6" /></svg>
+                </button>
+              )}
               <a className="knx-mini" href={projectHref(p.id)}>
                 {showEmpresa && <EmpresaTag empresa={empresaById.get(p.empresaId)} />}
                 <b>{p.name}</b>
@@ -235,7 +261,9 @@ function ProjectsByKind({ tenant, ps, projectHref, empresaById, showEmpresa, peo
         </div>
       </div>
     );
-  });
+  })}
+    </>
+  );
 }
 
 // ── Pantalla Empresas ────────────────────────────────────────────────────────
@@ -246,7 +274,7 @@ function useTeamEditor(data) {
   const me = data.personId ?? null;
   const canEdit = (p) => !!lv.isDirectorLevel || (!!lv.isSupervisorLevel && !!me && (p.supervisorIds ?? []).includes(me));
   // Quien no es Director no puede sacarse a sí mismo (perdería el acceso al proyecto).
-  return { canEdit, lockedId: lv.isDirectorLevel ? null : me };
+  return { canEdit, lockedId: lv.isDirectorLevel ? null : me, canDelete: !!lv.isDirectorLevel };
 }
 
 function EmpresasHome({ tenant, data, emp, people, projectHref, empresaHref, adminHref, onChanged }) {
@@ -328,7 +356,7 @@ function EmpresasHome({ tenant, data, emp, people, projectHref, empresaHref, adm
           empresa={newEmpresa}
           empresaChoices={visibleEmpresas}
           onEmpresaChange={setNewIn}
-          people={people.filter((p) => p.empresaIds?.includes(newEmpresa.id))}
+          people={people.filter((p) => tieneAcceso(p, newEmpresa.id))}
           canManage
           personId={data.personId ?? null}
           onClose={() => setNewIn(null)}
@@ -339,6 +367,9 @@ function EmpresasHome({ tenant, data, emp, people, projectHref, empresaHref, adm
   );
 }
 
+// Quién puede tomar tareas de una empresa: quien la tiene asignada o no tiene restricción de empresas.
+const tieneAcceso = (p, empresaId) => !Array.isArray(p.empresaIds) || p.empresaIds.includes(empresaId);
+
 // ── Panel de tarea suelta (crear y editar) ───────────────────────────────────
 function TaskPanel({ task, empresa, people, canManage, personId, onClose, onSave, onDelete, empresaChoices, onEmpresaChange }) {
   const isNew = !task.id;
@@ -347,12 +378,13 @@ function TaskPanel({ task, empresa, people, canManage, personId, onClose, onSave
   const [v, setV] = useState({
     nombre: task.nombre ?? '', descripcion: task.descripcion ?? '', status: task.status ?? 'todo', prioridad: task.prioridad ?? 'Media',
     fechaInicio: task.fechaInicio ?? (isNew ? today() : ''), fechaFin: task.fechaFin ?? '', estimatedHours: task.estimatedHours ?? '', actualHours: task.actualHours ?? '',
-    responsables: task.responsables ?? (isNew && personId ? [personId] : []),
   });
+  // Responsable, Colaboradores y En copia (mismo bloque que las tareas de proyecto).
+  const startResp = task.responsables ?? (isNew && personId ? [personId] : []);
+  const [groups, setGroups] = useState({ resp: startResp[0] ?? null, col: startResp.slice(1), cc: task.enCopia ?? [] });
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const set = (k) => (e) => setV((p) => ({ ...p, [k]: e.target.value }));
-  const toggle = (id) => setV((p) => ({ ...p, responsables: p.responsables.includes(id) ? p.responsables.filter((x) => x !== id) : [...p.responsables, id] }));
 
   useEffect(() => {
     const onKey = (e) => { if (e.key === 'Escape') onClose(); };
@@ -364,7 +396,7 @@ function TaskPanel({ task, empresa, people, canManage, personId, onClose, onSave
     if (!v.nombre.trim()) { setErr('Escribe el nombre de la tarea.'); return; }
     setBusy(true);
     setErr(null);
-    const patch = canEdit ? v : { status: v.status, actualHours: v.actualHours, descripcion: v.descripcion };
+    const patch = canEdit ? { ...v, responsables: [groups.resp, ...groups.col].filter(Boolean), enCopia: groups.cc } : { status: v.status, actualHours: v.actualHours, descripcion: v.descripcion };
     const error = await onSave(patch);
     setBusy(false);
     if (error) setErr(error);
@@ -381,7 +413,7 @@ function TaskPanel({ task, empresa, people, canManage, personId, onClose, onSave
         <div className="knx-tdraw-b">
           {isNew && empresaChoices && (
             <label className="knx-emp-field"><span>Empresa</span>
-              <select value={empresa.id} onChange={(e) => { onEmpresaChange(e.target.value); setV((p) => ({ ...p, responsables: p.responsables.filter((id) => id === personId) })); }} disabled={busy}>
+              <select value={empresa.id} onChange={(e) => { onEmpresaChange(e.target.value); setGroups((g) => ({ resp: g.resp === personId ? personId : null, col: [], cc: [] })); }} disabled={busy}>
                 {empresaChoices.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
               </select>
             </label>
@@ -408,16 +440,8 @@ function TaskPanel({ task, empresa, people, canManage, personId, onClose, onSave
             <label className="knx-emp-field"><span>Horas reales</span><input inputMode="decimal" value={v.actualHours ?? ''} onChange={set('actualHours')} disabled={(!canEdit && !isMine) || busy} /></label>
           </div>
           <div className="knx-emp-field">
-            <span>Responsables</span>
-            <div className="knx-tdraw-ppl">
-              {people.length ? people.map((p) => (
-                <label key={p.id} className="knx-role-check">
-                  <input type="checkbox" checked={v.responsables.includes(p.id)} onChange={() => toggle(p.id)} disabled={!canEdit || busy} />
-                  <span>{p.name}</span>
-                </label>
-              )) : <p className="knx-knowledge-empty">Nadie más tiene acceso a {empresa.name}.</p>}
-            </div>
-            <small className="knx-tdraw-hint">Solo personas con acceso a {empresa.name}.</small>
+            <TaskPeopleGroups people={people} value={groups} onChange={setGroups} disabled={!canEdit || busy} />
+            <small className="knx-tdraw-hint">{people.length ? `Solo personas con acceso a ${empresa.name}.` : `Nadie más tiene acceso a ${empresa.name}.`}</small>
           </div>
           {err && <p className="knx-emp-err">{err}</p>}
         </div>
@@ -560,7 +584,7 @@ function LooseTasks({ tenant, empresa, people, onChanged }) {
     ) : <p className="knx-knowledge-empty">No hay tareas sueltas con estos filtros.</p>;
   }
 
-  const responsablesPeople = people.filter((p) => p.empresaIds?.includes(empresa.id) || tasks.some((t) => t.responsables?.includes(p.id)));
+  const responsablesPeople = people.filter((p) => tieneAcceso(p, empresa.id) || tasks.some((t) => t.responsables?.includes(p.id)));
 
   return (
     <section className="knx-lt">
@@ -599,7 +623,7 @@ function LooseTasks({ tenant, empresa, people, onChanged }) {
         <TaskPanel
           task={editing}
           empresa={empresa}
-          people={people.filter((p) => p.empresaIds?.includes(empresa.id))}
+          people={people.filter((p) => tieneAcceso(p, empresa.id))}
           canManage={canManage}
           personId={personId}
           onClose={() => setEditing(null)}
