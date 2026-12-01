@@ -10,6 +10,7 @@ import { loginTenantSession } from '@/lib/kai/tenantAuth';
 import { sendEmail } from '@/lib/labs/gmail';
 import { magicLoginEmailHtml, forgotPasswordEmailHtml } from '@/lib/labs/emailTemplates';
 import { mainSiteUrl } from '@/lib/shared/crossProductLinks';
+import KaiNextPasswordInput from '../KaiNextPasswordInput';
 
 // Ya funciona (ver lib/kaiNext/googleOAuth.js), pero se oculta un tiempo antes de anunciarlo —
 // solo UI, no se toca nada del back.
@@ -130,7 +131,7 @@ export default async function KaiNextLogin({ tenant, tenantName, searchParams, b
             <input id="email" name="email" type="email" placeholder="nombre@empresa.com" required />
 
             <label htmlFor="password">Contraseña</label>
-            <input id="password" name="password" type="password" />
+            <KaiNextPasswordInput id="password" name="password" autoComplete="current-password" />
             {/* "Ingresar" va antes que "¿La olvidaste?" a propósito — con varios
                 <button type="submit"> en el mismo form, tocar Enter dispara el PRIMERO del DOM,
                 no el botón principal. Antes "¿La olvidaste?" quedaba primero, así que loguearse

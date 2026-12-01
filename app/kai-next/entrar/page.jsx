@@ -12,6 +12,7 @@ import { sendEmail } from '@/lib/labs/gmail';
 import { magicLoginEmailHtml, forgotPasswordEmailHtml } from '@/lib/labs/emailTemplates';
 import { kaiNextBasePath } from '@/lib/kaiNext/paths';
 import { mainSiteUrl } from '@/lib/shared/crossProductLinks';
+import KaiNextPasswordInput from '../KaiNextPasswordInput';
 
 const ERROR_MESSAGES = {
   credenciales: 'Email o contraseña incorrectos.',
@@ -114,7 +115,7 @@ export default async function KaiNextEntrarPage({ searchParams }) {
             <input id="email" name="email" type="email" placeholder="nombre@empresa.com" required />
 
             <label htmlFor="password">Contraseña</label>
-            <input id="password" name="password" type="password" />
+            <KaiNextPasswordInput id="password" name="password" autoComplete="current-password" />
             {/* "Ingresar" va antes que "¿La olvidaste?" a propósito — con varios
                 <button type="submit"> en el mismo form, tocar Enter dispara el PRIMERO del DOM,
                 no el botón principal. Antes "¿La olvidaste?" quedaba primero, así que loguearse

@@ -4,6 +4,7 @@ import { getTenantMeta } from '@/lib/kai/tenants';
 import { getTenantUserByValidResetToken, resetTenantPasswordWithToken } from '@/lib/kai/tenantUsers';
 import { loginTenantSession } from '@/lib/kai/tenantAuth';
 import { kaiNextBasePath } from '@/lib/kaiNext/paths';
+import KaiNextPasswordInput from '../../KaiNextPasswordInput';
 
 // Destino del email de "¿la olvidaste?" (ver doForgotPassword en ../KaiNextLogin.jsx) — mismo
 // patrón que app/kai/[tenant]/reset-password/page.jsx, reusando las mismas funciones de
@@ -61,8 +62,8 @@ export default async function KaiNextResetPasswordPage({ params, searchParams })
             <form action={doReset} className="knx-login-form">
               <p className="knx-login-hint">Hola, {user.name} — elige tu nueva contraseña.</p>
               {errMsg && <p className="knx-login-error">{errMsg}</p>}
-              <input type="password" name="password" placeholder="Contraseña nueva" autoFocus required />
-              <input type="password" name="confirm" placeholder="Repite la contraseña" required />
+              <KaiNextPasswordInput name="password" placeholder="Contraseña nueva" autoComplete="new-password" autoFocus required />
+              <KaiNextPasswordInput name="confirm" placeholder="Repite la contraseña" autoComplete="new-password" required />
               <button type="submit" className="knx-login-primary-btn">Guardar y entrar</button>
             </form>
           )}

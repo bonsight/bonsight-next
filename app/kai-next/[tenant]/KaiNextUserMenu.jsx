@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
+import KaiNextPasswordInput from '../KaiNextPasswordInput';
 
 // Menú de la persona, al pie del menú lateral: avisos por correo de Kai, cambiar contraseña y salir.
 // El equipo Bonsight (login de equipo) no tiene cuenta de tenant: solo ve "Salir".
@@ -57,16 +58,16 @@ function ChangePasswordModal({ tenant, email, onClose }) {
             <div className="knx-dlg-body">
               <div className="knx-dlg-field">
                 <label className="knx-dlg-label" htmlFor="knx-pw-current">Contraseña actual</label>
-                <input id="knx-pw-current" className="knx-dlg-input" type="password" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} disabled={busy} required autoFocus />
+                <KaiNextPasswordInput id="knx-pw-current" className="knx-dlg-input" autoComplete="current-password" value={current} onChange={(e) => setCurrent(e.target.value)} disabled={busy} required autoFocus />
               </div>
               <div className="knx-dlg-field">
                 <label className="knx-dlg-label" htmlFor="knx-pw-new">Nueva contraseña</label>
-                <input id="knx-pw-new" className="knx-dlg-input" type="password" autoComplete="new-password" aria-describedby="knx-pw-hint" value={next} onChange={(e) => setNext(e.target.value)} disabled={busy} required />
+                <KaiNextPasswordInput id="knx-pw-new" className="knx-dlg-input" autoComplete="new-password" aria-describedby="knx-pw-hint" value={next} onChange={(e) => setNext(e.target.value)} disabled={busy} required />
                 <p id="knx-pw-hint" className="knx-dlg-hint">Al menos 8 caracteres, con letras y números.</p>
               </div>
               <div className="knx-dlg-field">
                 <label className="knx-dlg-label" htmlFor="knx-pw-repeat">Repite la nueva contraseña</label>
-                <input id="knx-pw-repeat" className="knx-dlg-input" type="password" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} disabled={busy} required />
+                <KaiNextPasswordInput id="knx-pw-repeat" className="knx-dlg-input" autoComplete="new-password" value={repeat} onChange={(e) => setRepeat(e.target.value)} disabled={busy} required />
               </div>
               {err && <p className="knx-dlg-error" role="alert">{err}</p>}
             </div>
