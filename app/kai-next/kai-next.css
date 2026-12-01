@@ -11623,10 +11623,15 @@ button.knx-ph-status:hover { filter: brightness(0.97); }
 
 /* Ventana flotante con todas las tareas de un día («+N más» en la vista Semana) */
 .knx-week-lane-col { position: relative; }
-.knx-week-daypop { position: absolute; top: 4px; left: 4px; z-index: 30; width: 280px; max-height: 340px; display: flex; flex-direction: column; gap: 6px; padding: 10px; background: #fff; border: 1px solid var(--knx-border); border-radius: 12px; box-shadow: 0 12px 32px rgba(11, 16, 32, 0.16); }
+.knx-week-daypop { position: absolute; top: 4px; left: 4px; z-index: 30; width: min(420px, 80vw); max-height: min(560px, 70vh); display: flex; flex-direction: column; gap: 6px; padding: 10px; background: #fff; border: 1px solid var(--knx-border); border-radius: 12px; box-shadow: 0 12px 32px rgba(11, 16, 32, 0.16); }
 .knx-week-daypop--right { left: auto; right: 4px; }
-.knx-week-daypop-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--knx-text); text-transform: capitalize; }
+.knx-week-daypop-head { display: flex; align-items: center; justify-content: space-between; font-size: 13px; font-weight: 600; color: var(--knx-text); }
 .knx-week-daypop-head button { border: 0; background: none; width: 26px; height: 26px; border-radius: 6px; font-size: 18px; line-height: 1; color: var(--knx-text-muted); cursor: pointer; }
 .knx-week-daypop-head button:hover { background: var(--knx-sidebar-bg); }
 .knx-week-daypop-list { display: flex; flex-direction: column; gap: 4px; overflow-y: auto; min-height: 0; }
-.knx-week-task--full .knx-week-task-title { white-space: normal; }
+.knx-week-daypop { padding: 14px; gap: 10px; }
+.knx-week-daypop-head { font-size: 14px; }
+.knx-week-daypop-list { gap: 6px; }
+/* Título completo pero acotado a 3 líneas: así entran más tareas sin scrollear (el título entero va en su detalle). */
+.knx-week-task--full .knx-week-task-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.knx-week-task--full { padding-top: 8px; padding-bottom: 8px; }

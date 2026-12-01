@@ -1034,7 +1034,7 @@ function WeekCalendarView({ meetings, weekStart, meOnly, userEmail, userName, on
                   {dayPopover === dateStr && (
                     <div ref={dayPopoverRef} className={`knx-week-daypop${dayIdx > 3 ? ' knx-week-daypop--right' : ''}`} role="dialog" aria-label={`Tareas del ${d.toLocaleDateString('es', { weekday: 'long', day: 'numeric' })}`}>
                       <div className="knx-week-daypop-head">
-                        <span>{d.toLocaleDateString('es', { weekday: 'short' }).replace('.', '')} {d.getDate()} · {dayTasks.length} tareas</span>
+                        <span>{(() => { const w = d.toLocaleDateString('es', { weekday: 'long' }); return w.charAt(0).toUpperCase() + w.slice(1); })()} {d.getDate()} · {dayTasks.length} tareas</span>
                         <button type="button" aria-label="Cerrar" onClick={() => setDayPopover(null)}>×</button>
                       </div>
                       <div className="knx-week-daypop-list">{dayTasks.map((t) => renderTask(t, true))}</div>
@@ -1482,6 +1482,38 @@ function KaiMeetingSection({ tenant, meetingId, meeting, canManage, onChanged, r
   );
 }
 
+// Copia los datos de la reunión (título, fecha y hora, Meet, asistentes y agenda) como texto, para
+// pegarlos en un correo o un chat.
+function CopyMeetingButton({ meeting }) {
+  const [copied, setCopied] = useState(false);
+  const copy = async () => {
+    const start = meeting.start ? new Date(meeting.start) : null;
+    const end = meeting.end ? new Date(meeting.end) : null;
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const fecha = start ? start.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }) : '';
+    const hora = start ? `${start.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}${end ? ` – ${end.toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })}` : ''} (${tz})` : '';
+    const agenda = (meeting.description ?? '').split('\n').map((l) => l.trim())
+      .filter((l) => l && !/^(Organizada por .* desde Kai\.|Kai se suma a esta reunión)/.test(l));
+    const text = [
+      meeting.title,
+      [fecha && fecha.charAt(0).toUpperCase() + fecha.slice(1), hora].filter(Boolean).join(' · '),
+      meeting.meetLink ? `Google Meet: ${meeting.meetLink}` : null,
+      meeting.attendees?.length ? `Asistentes: ${meeting.attendees.map((a) => a.name || a.email).join(', ')}` : null,
+      agenda.length ? `Agenda:\n${agenda.map((l) => `- ${l}`).join('\n')}` : null,
+    ].filter(Boolean).join('\n');
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch { /* sin permiso de portapapeles: no hay nada que hacer */ }
+  };
+  return (
+    <button type="button" className="knx-canvas-mini" onClick={copy} aria-live="polite">
+      {copied ? 'Copiado ✓' : 'Copiar datos'}
+    </button>
+  );
+}
+
 function MeetingDetailPanel({ tenant, basePath, meetingId, userName, userEmail, roster, projects = [], onClose, onDeleted, onReschedule, onDuplicate, onTasksChanged }) {
   const [closing, handleClose] = useSidePanelClose(onClose);
   const [meeting, setMeeting] = useState(undefined);
@@ -1655,6 +1687,7 @@ function MeetingDetailPanel({ tenant, basePath, meetingId, userName, userEmail, 
             {isOrganizer ? 'Editar' : 'Proponer otra hora'}
           </button>
           <button type="button" className="knx-canvas-mini" onClick={() => onDuplicate(meeting)}>Duplicar</button>
+          <CopyMeetingButton meeting={meeting} />
         </div>
 
         <div className="knx-board-field">
