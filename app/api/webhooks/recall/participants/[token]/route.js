@@ -1,7 +1,8 @@
 import { checkParticipantsToken } from '@/lib/kaiNext/recall';
-import { handleParticipantEvent } from '@/lib/kaiNext/meetingBot';
+import { handleParticipantEvent, handleChatMessage } from '@/lib/kaiNext/meetingBot';
 
-// Avisos en vivo de Recall: alguien entró o salió de la reunión donde está Kai. Se configuran por
+// Avisos en vivo de Recall: alguien entró, salió o escribió en el chat de la reunión donde está Kai
+// (los comandos #KaiStop / #KaiActivate, ver handleChatMessage). Se configuran por
 // bot al crearlo (realtime_endpoints en createBot); el token de la ruta los autentica.
 export async function POST(req, { params }) {
   const { token } = await params;
@@ -12,7 +13,8 @@ export async function POST(req, { params }) {
   const inner = payload?.data?.data;
   if (!botId || !inner?.participant) return Response.json({ ok: true, ignored: true });
   try {
-    await handleParticipantEvent(botId, payload.event, inner.participant, inner.timestamp);
+    if (payload.event === 'participant_events.chat_message') await handleChatMessage(botId, inner.participant, inner.data?.text, inner.timestamp);
+    else await handleParticipantEvent(botId, payload.event, inner.participant, inner.timestamp);
   } catch (err) {
     console.error('[recall participants]', err.message);
   }
