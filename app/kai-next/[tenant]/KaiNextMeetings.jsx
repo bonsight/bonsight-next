@@ -1267,7 +1267,7 @@ export const KAI_STATUS = {
   in_waiting_room: ['En sala de espera', 'Kai espera que alguien lo admita en Meet.'],
   in_call_not_recording: ['En la reunión', 'Kai entró y espera para grabar.'],
   in_call_recording: ['Grabando', 'Kai está grabando la reunión.'],
-  paused: ['En pausa', 'Alguien escribió #KaiStop en el chat. Con #KaiActivate Kai vuelve a grabar.'],
+  paused: ['No está grabando', 'Alguien escribió #KaiStop en el chat. Con #KaiActivate Kai vuelve a grabar.'],
   call_ended: ['Terminó', 'Kai está bajando la grabación.'],
   processing: ['Procesando', 'Kai está escuchando la grabación y armando el resumen.'],
   done: ['Listo', null],
