@@ -183,6 +183,19 @@ export default function KaiNextSidebar({
             Activities
           </a>
         )}
+        {/* Reuniones: en todos los tenants (desde 2026-12-01, pedido de Rafa para Sesuveca). */}
+        {showSection('reuniones') && (
+          <a className={navLinkClass('meetings')} href={`${basePath}/${tenant}/meetings`}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
+            Reuniones
+          </a>
+        )}
+        {showSection('reuniones') && (
+          <a className={navLinkClass('grabaciones')} href={`${basePath}/${tenant}/grabaciones`}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="6" width="14" height="12" rx="2" /><path d="M16 10l6-3v10l-6-3z" /></svg>
+            Grabaciones
+          </a>
+        )}
         {showSection('proyectos') && (
           <a
             className={emp.hasEmpresas ? `knx-nav-link${active === 'empresas' || activeEmpresaId ? ' knx-nav-link--active' : ''}` : navLinkClass('proyectos')}
@@ -217,19 +230,6 @@ export default function KaiNextSidebar({
         {showSection('proyectos') && canCreateProject && (
           <a className="knx-sidebar-subitem knx-sidebar-subitem--add" href={`${basePath}/${tenant}/proyectos?new=1`}>
             + Nuevo proyecto
-          </a>
-        )}
-        {/* Reuniones: en todos los tenants (desde 2026-12-01, pedido de Rafa para Sesuveca). */}
-        {showSection('reuniones') && (
-          <a className={navLinkClass('meetings')} href={`${basePath}/${tenant}/meetings`}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" /><line x1="16" y1="2" x2="16" y2="6" /><line x1="8" y1="2" x2="8" y2="6" /><line x1="3" y1="10" x2="21" y2="10" /></svg>
-            Reuniones
-          </a>
-        )}
-        {showSection('reuniones') && (
-          <a className={navLinkClass('grabaciones')} href={`${basePath}/${tenant}/grabaciones`}>
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="6" width="14" height="12" rx="2" /><path d="M16 10l6-3v10l-6-3z" /></svg>
-            Grabaciones
           </a>
         )}
       </nav>

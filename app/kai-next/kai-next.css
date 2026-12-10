@@ -11734,3 +11734,6 @@ a.knx-grab-chip:hover { text-decoration: underline; }
   .knx-grab-join-row button { flex: 1 1 100%; }
 }
 .knx-grab-row-title .knx-rsvp-badge, .knx-grab-row-meta .knx-rsvp-badge { margin-left: 0; }
+/* Con muchos proyectos la lista empujaba Reuniones, Grabaciones y los chats fuera de la pantalla:
+   ahora tiene alto máximo y scroll propio. */
+.knx-sidebar-nav .knx-sidebar-sublist { max-height: min(34vh, 320px); overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }

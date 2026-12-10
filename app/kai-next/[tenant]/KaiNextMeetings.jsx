@@ -2006,7 +2006,7 @@ export default function KaiNextMeetings({ tenant, tenantName, basePath, userName
               <h1>Reuniones</h1>
               <p>
                 {meetings === null ? 'Cargando…' : todaysMeetings.length
-                  ? `Hoy tienes ${todaysMeetings.length} reunión${todaysMeetings.length !== 1 ? 'es' : ''}${minutesToNext != null ? ` · la próxima empieza en ${minutesToNext} min` : ''}`
+                  ? `Hoy tienes ${todaysMeetings.length} ${todaysMeetings.length === 1 ? 'reunión' : 'reuniones'}${minutesToNext != null ? ` · la próxima empieza en ${minutesToNext} min` : ''}`
                   : 'Sin reuniones hoy.'}
               </p>
             </div>
