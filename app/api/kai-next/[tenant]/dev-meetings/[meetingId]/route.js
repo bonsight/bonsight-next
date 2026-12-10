@@ -11,6 +11,7 @@ import { notifyMeetingTask } from '@/lib/kaiNext/notifications';
 import { acceptKnowledgeItem, acceptDecision } from '@/lib/kai/meetingAnalysis';
 import { scheduleKai, unscheduleKai, processKaiRecording } from '@/lib/kaiNext/meetingBot';
 import { getBot, recordingMedia } from '@/lib/kaiNext/recall';
+import { syncArchivedAnalysis } from '@/lib/kaiNext/kaiSessions';
 
 // Ver dev-meetings/route.js — kai@bonsight.co ahora siempre está en los attendees reales de
 // Calendar (así cuenta como organizador ahí), pero no tiene sentido mostrarlo en "Asistentes"
@@ -92,7 +93,12 @@ export async function POST(req, { params }) {
   const body = await req.json().catch(() => ({}));
   const kai = meeting.kai ?? {};
   const analysis = kai.analysis;
-  const save = (patch) => updateDevMeeting(tenant, meetingId, { kai: { ...kai, ...patch } });
+  const save = async (patch) => {
+    const saved = await updateDevMeeting(tenant, meetingId, { kai: { ...kai, ...patch } });
+    // La copia de «Grabaciones» queda con los mismos estados (tarea creada, conocimiento aceptado…).
+    if (patch.analysis) await syncArchivedAnalysis(tenant, kai.processedBotId, patch.analysis).catch(() => null);
+    return saved;
+  };
 
   try {
     switch (body.action) {

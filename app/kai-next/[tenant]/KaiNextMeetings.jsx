@@ -35,7 +35,7 @@ function avatarColor(name) {
 function initials(name = '') {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase()).join('') || '·';
 }
-function Avatar({ name, size = 24 }) {
+export function Avatar({ name, size = 24 }) {
   return (
     <span
       title={name}
@@ -1261,7 +1261,7 @@ function ProposeTimeModal({ tenant, meeting, roster, onClose, onProposed }) {
 }
 
 // ── Kai en la reunión (Recall.ai, ver lib/kaiNext/meetingBot.js) ─────────────────────────────
-const KAI_STATUS = {
+export const KAI_STATUS = {
   scheduled: ['Programado', 'Entra a la reunión a la hora de inicio.'],
   joining_call: ['Entrando', 'Kai está entrando a la reunión.'],
   in_waiting_room: ['En sala de espera', 'Kai espera que alguien lo admita en Meet.'],
@@ -1287,7 +1287,7 @@ function AtLink({ at, href }) {
   return <a className="knx-kai-meet-at" href={`${href}&t=${sec}`} target="_blank" rel="noreferrer" title="Ver este momento de la grabación">⏱ {at}</a>;
 }
 // Texto para pegar en WhatsApp/correo: título, fecha, resumen, decisiones y tareas.
-function summaryText(meeting, a) {
+export function summaryText(meeting, a) {
   const day = new Date(meeting.start).toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' });
   const out = [`*${meeting.title}* — ${day}`, '', a.summary];
   if (a.decisions?.length) out.push('', '*Decisiones*', ...a.decisions.map((d) => `• ${d.title}${d.reason ? ` — ${d.reason}` : ''}`));
@@ -1313,11 +1313,124 @@ function matchPerson(owner, roster, alternatives = []) {
   return null;
 }
 
-function KaiMeetingSection({ tenant, meetingId, meeting, canManage, onChanged, roster = [], projects = [], userName, userEmail }) {
-  const kai = meeting.kai ?? {};
+// Decisiones, tareas propuestas, conocimiento y contradicciones de un análisis de Kai, con sus
+// acciones (crear tarea, guardar decisión, aceptar conocimiento). Lo usan el panel de la reunión y
+// la pantalla de detalle de cada grabación (KaiNextGrabacion.jsx).
+export function KaiAnalysisBlocks({ tenant, meetingId, meeting, analysis: a, recHref, canManage, roster = [], projects = [], userName, userEmail, onChanged }) {
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
   const [creating, setCreating] = useState(null); // tarea propuesta que se está creando
+  if (!a) return null;
+  const pendingTasks = (a.tasks ?? []).filter((t) => t.status === 'pending');
+  const act = async (key, body) => {
+    setBusy(key); setErr(null);
+    try {
+      const res = await fetch(`/api/kai-next/${tenant}/dev-meetings/${meetingId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || 'No se pudo.');
+      onChanged();
+    } catch (e) {
+      setErr(e.message);
+    } finally {
+      setBusy(null);
+    }
+  };
+  return (
+    <>
+      {a.decisions?.length > 0 && (
+        <div className="knx-board-field">
+          <label>Decisiones</label>
+          <ul className="knx-kai-meet-list">
+            {a.decisions.map((d, i) => (
+              <li key={i}>
+                <span><b>{d.title}</b>{d.reason ? ` — ${d.reason}` : ''}<AtLink at={d.at} href={recHref} /></span>
+                {canManage && (d.status === 'accepted'
+                  ? <em>En la memoria de Kai</em>
+                  : <button type="button" className="knx-canvas-mini" disabled={!!busy} onClick={() => act(`d${i}`, { action: 'accept_decision', index: i })}>Guardar</button>)}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {a.tasks?.length > 0 && (
+        <div className="knx-board-field">
+          <label>Tareas propuestas {pendingTasks.length ? `· ${pendingTasks.length} por revisar` : ''}</label>
+          <ul className="knx-kai-meet-list">
+            {a.tasks.map((t) => (
+              <li key={t.id} className={t.status === 'dismissed' ? 'knx-kai-meet-off' : ''}>
+                <span>{t.task}<small>{[t.owner, t.deadline].filter(Boolean).join(' · ')}</small><AtLink at={t.at} href={recHref} /></span>
+                {t.status === 'accepted' ? <em>Creada{t.createdFor ? ` · ${t.createdFor.split(' ')[0]}` : ''}</em> : t.status === 'dismissed' ? <em>Descartada</em> : canManage && (
+                  <span className="knx-kai-meet-btns">
+                    <button type="button" className="knx-canvas-mini" disabled={!!busy} onClick={() => setCreating(t)}>Crear</button>
+                    <button type="button" className="knx-canvas-mini" disabled={!!busy} onClick={() => act(t.id, { action: 'dismiss_task', taskId: t.id })}>Descartar</button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {a.knowledge?.length > 0 && (
+        <div className="knx-board-field">
+          <label>Conocimiento nuevo</label>
+          <ul className="knx-kai-meet-list">
+            {a.knowledge.map((k, i) => (
+              <li key={i} className={k.status === 'rejected' ? 'knx-kai-meet-off' : ''}>
+                <span>{k.statement}<small>{CONF_LABEL[k.confidence] ?? ''}</small><AtLink at={k.at} href={recHref} /></span>
+                {k.status === 'accepted' ? <em>Aceptado</em> : k.status === 'rejected' ? <em>Rechazado</em> : canManage && (
+                  <span className="knx-kai-meet-btns">
+                    <button type="button" className="knx-canvas-mini" disabled={!!busy} onClick={() => act(`k${i}`, { action: 'accept_knowledge', index: i })}>Aceptar</button>
+                    <button type="button" className="knx-canvas-mini" disabled={!!busy} onClick={() => act(`k${i}`, { action: 'reject_knowledge', index: i })}>Rechazar</button>
+                  </span>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {a.contradictions?.length > 0 && (
+        <div className="knx-board-field">
+          <label>Contradicciones con lo que Kai sabía</label>
+          <ul className="knx-kai-meet-list">
+            {a.contradictions.map((c, i) => <li key={i}><span>Antes: «{c.existing}»<br />Ahora: «{c.new}»<small>{c.reason}</small><AtLink at={c.at} href={recHref} /></span></li>)}
+          </ul>
+        </div>
+      )}
+      {err && <p className="knx-canvas-error">{err}</p>}
+    {creating && (() => {
+      const who = matchPerson(creating.owner, roster, creating.possibleOwners ?? []);
+      const isoDeadline = /^\d{4}-\d{2}-\d{2}$/.test(creating.deadline || '') ? creating.deadline : '';
+      return (
+        <TaskModal
+          tenant={tenant} roster={roster} projects={projects} organizerName={userName} organizerEmail={userEmail}
+          heading="Crear tarea de la reunión"
+          prefill={{
+            title: creating.task,
+            responsableEmail: who?.email ?? userEmail,
+            date: isoDeadline || undefined,
+            deadline: isoDeadline,
+            projectId: meeting.projectId ?? '',
+            description: `Acordada en la reunión «${meeting.title}».${creating.evidence ? `\n«${creating.evidence}»` : ''}${creating.deadline && !isoDeadline ? `\nPlazo mencionado: ${creating.deadline}.` : ''}`,
+          }}
+          onClose={() => setCreating(null)}
+          onSubmit={async (payload) => {
+            const res = await fetch(`/api/kai-next/${tenant}/dev-meetings/${meetingId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'accept_task', taskId: creating.id, ...payload }) });
+            const data = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(data.error || 'No se pudo crear la tarea.');
+            setCreating(null);
+            onChanged(data.task);
+          }}
+        />
+      );
+    })()}
+    </>
+  );
+}
+
+function KaiMeetingSection({ tenant, basePath, meetingId, meeting, canManage, onChanged, roster = [], projects = [], userName, userEmail }) {
+  const kai = meeting.kai ?? {};
+  const [busy, setBusy] = useState(null);
+  const [err, setErr] = useState(null);
   const [copied, setCopied] = useState(false);
   const recHref = `/api/kai-next/${tenant}/dev-meetings/${meetingId}?recording=1`;
   const copySummary = async () => {
@@ -1368,7 +1481,6 @@ function KaiMeetingSection({ tenant, meetingId, meeting, canManage, onChanged, r
     ? ['Fuera', upcoming ? 'Kai no entrará a las próximas sesiones.' : null]
     : KAI_STATUS[kai.status] ?? ['Programado', null];
   const a = kai.analysis;
-  const pendingTasks = (a?.tasks ?? []).filter((t) => t.status === 'pending');
   return (
     <div className="knx-kai-meet">
       <div className="knx-kai-meet-h">
@@ -1379,6 +1491,7 @@ function KaiMeetingSection({ tenant, meetingId, meeting, canManage, onChanged, r
       {hint && (off || kai.status !== 'done') && <p className="knx-kai-meet-p">{hint}</p>}
       {kai.error && <p className="knx-canvas-error">{kai.error}</p>}
       <div className="knx-kai-meet-actions">
+        {kai.processedBotId && (kai.analysis || kai.error) && kai.status !== 'processing' && <a className="knx-canvas-mini" href={`${basePath}/${tenant}/grabaciones/${kai.processedBotId}`}>Abrir detalle</a>}
         {kai.status === 'done' && <a className="knx-canvas-mini" href={recHref} target="_blank" rel="noreferrer">Ver grabación</a>}
         {kai.analysis?.summary && <button type="button" className="knx-canvas-mini" onClick={copySummary}>{copied ? 'Copiado ✓' : 'Copiar resumen'}</button>}
         {canManage && kai.status === 'error' && kai.botId && <button type="button" className="knx-canvas-mini" disabled={!!busy} onClick={() => act('retry', { action: 'retry' })}>{busy === 'retry' ? 'Reintentando…' : 'Reintentar'}</button>}
@@ -1390,95 +1503,11 @@ function KaiMeetingSection({ tenant, meetingId, meeting, canManage, onChanged, r
         <>
           {a.noSpeech ? <p className="knx-kai-meet-p">Kai estuvo en la reunión, pero nadie habló: no hay nada que resumir.</p> : !a.hasSubstantiveContent && <p className="knx-kai-meet-p">La grabación no tuvo conversación de fondo (¿una prueba?). No se mandó resumen.</p>}
           {a.summary && <div className="knx-board-field"><label>Resumen</label><p className="knx-kai-meet-sum">{a.summary}</p></div>}
-          {a.decisions?.length > 0 && (
-            <div className="knx-board-field">
-              <label>Decisiones</label>
-              <ul className="knx-kai-meet-list">
-                {a.decisions.map((d, i) => (
-                  <li key={i}>
-                    <span><b>{d.title}</b>{d.reason ? ` — ${d.reason}` : ''}<AtLink at={d.at} href={recHref} /></span>
-                    {canManage && (d.status === 'accepted'
-                      ? <em>En la memoria de Kai</em>
-                      : <button type="button" className="knx-canvas-mini" disabled={!!busy} onClick={() => act(`d${i}`, { action: 'accept_decision', index: i })}>Guardar</button>)}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {a.tasks?.length > 0 && (
-            <div className="knx-board-field">
-              <label>Tareas propuestas {pendingTasks.length ? `· ${pendingTasks.length} por revisar` : ''}</label>
-              <ul className="knx-kai-meet-list">
-                {a.tasks.map((t) => (
-                  <li key={t.id} className={t.status === 'dismissed' ? 'knx-kai-meet-off' : ''}>
-                    <span>{t.task}<small>{[t.owner, t.deadline].filter(Boolean).join(' · ')}</small><AtLink at={t.at} href={recHref} /></span>
-                    {t.status === 'accepted' ? <em>Creada{t.createdFor ? ` · ${t.createdFor.split(' ')[0]}` : ''}</em> : t.status === 'dismissed' ? <em>Descartada</em> : canManage && (
-                      <span className="knx-kai-meet-btns">
-                        <button type="button" className="knx-canvas-mini" disabled={!!busy} onClick={() => setCreating(t)}>Crear</button>
-                        <button type="button" className="knx-canvas-mini" disabled={!!busy} onClick={() => act(t.id, { action: 'dismiss_task', taskId: t.id })}>Descartar</button>
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {a.knowledge?.length > 0 && (
-            <div className="knx-board-field">
-              <label>Conocimiento nuevo</label>
-              <ul className="knx-kai-meet-list">
-                {a.knowledge.map((k, i) => (
-                  <li key={i} className={k.status === 'rejected' ? 'knx-kai-meet-off' : ''}>
-                    <span>{k.statement}<small>{CONF_LABEL[k.confidence] ?? ''}</small><AtLink at={k.at} href={recHref} /></span>
-                    {k.status === 'accepted' ? <em>Aceptado</em> : k.status === 'rejected' ? <em>Rechazado</em> : canManage && (
-                      <span className="knx-kai-meet-btns">
-                        <button type="button" className="knx-canvas-mini" disabled={!!busy} onClick={() => act(`k${i}`, { action: 'accept_knowledge', index: i })}>Aceptar</button>
-                        <button type="button" className="knx-canvas-mini" disabled={!!busy} onClick={() => act(`k${i}`, { action: 'reject_knowledge', index: i })}>Rechazar</button>
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {a.contradictions?.length > 0 && (
-            <div className="knx-board-field">
-              <label>Contradicciones con lo que Kai sabía</label>
-              <ul className="knx-kai-meet-list">
-                {a.contradictions.map((c, i) => <li key={i}><span>Antes: «{c.existing}»<br />Ahora: «{c.new}»<small>{c.reason}</small><AtLink at={c.at} href={recHref} /></span></li>)}
-              </ul>
-            </div>
-          )}
+          <KaiAnalysisBlocks tenant={tenant} meetingId={meetingId} meeting={meeting} analysis={a} recHref={recHref} canManage={canManage} roster={roster} projects={projects} userName={userName} userEmail={userEmail} onChanged={onChanged} />
           {kai.speakers?.length > 0 && <p className="knx-kai-meet-p">Hablaron: {kai.speakers.join(', ')}.</p>}
         </>
       )}
       {err && <p className="knx-canvas-error">{err}</p>}
-      {creating && (() => {
-        const who = matchPerson(creating.owner, roster, creating.possibleOwners ?? []);
-        const isoDeadline = /^\d{4}-\d{2}-\d{2}$/.test(creating.deadline || '') ? creating.deadline : '';
-        return (
-          <TaskModal
-            tenant={tenant} roster={roster} projects={projects} organizerName={userName} organizerEmail={userEmail}
-            heading="Crear tarea de la reunión"
-            prefill={{
-              title: creating.task,
-              responsableEmail: who?.email ?? userEmail,
-              date: isoDeadline || undefined,
-              deadline: isoDeadline,
-              projectId: meeting.projectId ?? '',
-              description: `Acordada en la reunión «${meeting.title}».${creating.evidence ? `\n«${creating.evidence}»` : ''}${creating.deadline && !isoDeadline ? `\nPlazo mencionado: ${creating.deadline}.` : ''}`,
-            }}
-            onClose={() => setCreating(null)}
-            onSubmit={async (payload) => {
-              const res = await fetch(`/api/kai-next/${tenant}/dev-meetings/${meetingId}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ action: 'accept_task', taskId: creating.id, ...payload }) });
-              const data = await res.json().catch(() => ({}));
-              if (!res.ok) throw new Error(data.error || 'No se pudo crear la tarea.');
-              setCreating(null);
-              onChanged(data.task);
-            }}
-          />
-        );
-      })()}
     </div>
   );
 }
@@ -1720,7 +1749,7 @@ function MeetingDetailPanel({ tenant, basePath, meetingId, userName, userEmail, 
           </div>
         )}
 
-        <KaiMeetingSection tenant={tenant} meetingId={meetingId} meeting={meeting} canManage={isOrganizer} roster={roster} projects={projects} userName={userName} userEmail={userEmail} onChanged={(task) => { load(); if (task) onTasksChanged?.(); }} />
+        <KaiMeetingSection tenant={tenant} basePath={basePath} meetingId={meetingId} meeting={meeting} canManage={isOrganizer} roster={roster} projects={projects} userName={userName} userEmail={userEmail} onChanged={(task) => { load(); if (task) onTasksChanged?.(); }} />
 
         {meeting.projectName && (
           <a className="knx-meeting-project-chip" href={`${basePath}/${tenant}/proyectos?p=${meeting.projectId}`}>

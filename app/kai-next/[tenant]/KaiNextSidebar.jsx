@@ -226,6 +226,12 @@ export default function KaiNextSidebar({
             Reuniones
           </a>
         )}
+        {showSection('reuniones') && (
+          <a className={navLinkClass('grabaciones')} href={`${basePath}/${tenant}/grabaciones`}>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="6" width="14" height="12" rx="2" /><path d="M16 10l6-3v10l-6-3z" /></svg>
+            Grabaciones
+          </a>
+        )}
       </nav>
 
       <div className="knx-chat-list">

@@ -1,0 +1,37 @@
+import { isAuthorizedForTenant, getCurrentKaiNextIdentity } from '@/lib/kaiNext/auth';
+import { isSectionAllowed } from '@/lib/kaiNext/capabilities';
+import { getKaiSession } from '@/lib/kaiNext/kaiSessions';
+import { getBot, recordingMedia } from '@/lib/kaiNext/recall';
+
+// Detalle de una grabación de Kai. ?recording=1(&t=segundos) abre el video de ESA sesión (en una
+// reunión que se repite, el de /dev-meetings/{id}?recording=1 es siempre el de la última).
+export async function GET(req, { params }) {
+  const { tenant, botId } = await params;
+  if (!(await isAuthorizedForTenant(tenant))) return Response.json({ error: 'No autorizado.' }, { status: 401 });
+  const identity = await getCurrentKaiNextIdentity(tenant);
+  if (!isSectionAllowed(identity.access, 'reuniones')) return Response.json({ error: 'Reuniones no está habilitado para tu usuario.' }, { status: 403 });
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(botId)) return Response.json({ error: 'Grabación no encontrada.' }, { status: 404 });
+
+  const found = await getKaiSession(tenant, botId);
+  if (!found) return Response.json({ error: 'Grabación no encontrada.' }, { status: 404 });
+  const { session, meeting, editable } = found;
+
+  const sp = new URL(req.url).searchParams;
+  if (sp.get('recording') === '1') {
+    const t = Math.max(0, Math.floor(Number(sp.get('t')) || 0));
+    if (session.driveUrl) {
+      const u = new URL(session.driveUrl);
+      if (t) u.searchParams.set('t', String(t));
+      return Response.redirect(u.toString(), 302);
+    }
+    try {
+      const { videoUrl } = recordingMedia(await getBot(botId));
+      if (!videoUrl) return Response.json({ error: 'La grabación ya no está disponible.' }, { status: 404 });
+      return Response.redirect(t ? `${videoUrl}#t=${t}` : videoUrl, 302);
+    } catch (err) {
+      return Response.json({ error: err.message }, { status: 502 });
+    }
+  }
+
+  return Response.json({ session, meeting: meeting ? { ...meeting, kai: meeting.kai ? { ...meeting.kai, transcript: undefined } : null } : null, editable });
+}
