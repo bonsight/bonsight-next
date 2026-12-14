@@ -1,5 +1,5 @@
 import { projectContext } from '@/lib/kaiNext/projectAccess';
-import { getReportsList } from '@/lib/kaiNext/projects';
+import { getReportsList, withReportPhotos } from '@/lib/kaiNext/projects';
 import { generateLabsReportPDF } from '@/lib/labs/generators/reportPdf';
 
 export const runtime = 'nodejs';
@@ -13,7 +13,7 @@ export async function GET(req, { params }) {
   const report = (await getReportsList(tenant, id)).find((r) => r.id === reportId);
   if (!report) return Response.json({ error: 'Reporte no encontrado.' }, { status: 404 });
   try {
-    const buffer = await generateLabsReportPDF({ projectName: ctx.meta.name, report, author: 'Kai · Bonsight' });
+    const buffer = await generateLabsReportPDF({ projectName: ctx.meta.name, report: await withReportPhotos(report), author: 'Kai · Bonsight' });
     const safeName = ctx.meta.name.replace(/[^a-zA-Z0-9._-]/g, '-');
     const dateStr = (report.approvedAt || report.createdAt).slice(0, 10);
     return new Response(buffer, {
