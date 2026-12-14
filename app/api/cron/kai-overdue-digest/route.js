@@ -1,4 +1,6 @@
 import { sendAllOverdueDigests } from '@/lib/kaiNext/overdueDigest';
+import { upgradeScheduledBots } from '@/lib/kaiNext/meetingBot';
+import { listTenantSlugs } from '@/lib/kai/tenants';
 
 // Cron diario de Vercel (vercel.json): resumen de tareas vencidas y que vencen hoy, por persona.
 // Vercel manda `Authorization: Bearer $CRON_SECRET` cuando esa variable existe en el proyecto;
@@ -14,5 +16,10 @@ export async function GET(req) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }
   const results = await sendAllOverdueDigests();
-  return Response.json({ ok: true, results });
+  // De paso, bots de Kai agendados con configuración vieja (ver upgradeScheduledBots).
+  const bots = {};
+  for (const slug of await listTenantSlugs().catch(() => [])) {
+    bots[slug] = (await upgradeScheduledBots(slug).catch(() => [])).length;
+  }
+  return Response.json({ ok: true, results, bots });
 }

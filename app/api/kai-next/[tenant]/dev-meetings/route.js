@@ -4,7 +4,8 @@ import { isSectionAllowed } from '@/lib/kaiNext/capabilities';
 import { getProjectMeta, resolveProjectAccessLevel } from '@/lib/kaiNext/projects';
 import { listDevMeetings, addDevMeeting, updateDevMeeting, removeDevMeeting, getDevMeeting, rememberExternalContacts } from '@/lib/kaiNext/devMeetings';
 import { createCalendarEvent, updateCalendarEvent, deleteCalendarEvent } from '@/lib/kai/calendar';
-import { scheduleKai, rescheduleKai, unscheduleKai } from '@/lib/kaiNext/meetingBot';
+import { scheduleKai, rescheduleKai, unscheduleKai, upgradeScheduledBots } from '@/lib/kaiNext/meetingBot';
+import { after } from 'next/server';
 import { createOpenSpace } from '@/lib/kai/meet';
 import { addCohost } from '@/lib/kai/meet';
 import { listTenantUsers } from '@/lib/kai/tenantUsers';
@@ -120,6 +121,8 @@ export async function GET(req, { params }) {
   if (error) return error;
 
   const meetings = await listDevMeetings(tenant, { projectId });
+  // Bots agendados con configuración vieja: se actualizan en segundo plano (ver upgradeScheduledBots).
+  after(() => upgradeScheduledBots(tenant).catch((err) => console.error('[kai-bot] actualizar bots:', err.message)));
   return Response.json({ meetings });
 }
 
