@@ -1,5 +1,5 @@
 import { fullAuth, teamRoster, notifyAdded } from './_shared';
-import { listChatsFor, createChat, verifyChatToken } from '@/lib/kaiNext/teamChat';
+import { listChatsFor, createChat, verifyChatToken, KAI_MEMBER } from '@/lib/kaiNext/teamChat';
 
 // Mensajes entre personas del equipo (lib/kaiNext/teamChat.js). GET: mis conversaciones, el equipo
 // que se puede sumar y el pase firmado para el refresco.
@@ -22,9 +22,9 @@ export async function POST(req, { params }) {
   const body = await req.json().catch(() => ({}));
   const roster = await teamRoster(tenant);
   const byEmail = new Map(roster.map((p) => [p.email, p]));
-  const members = (Array.isArray(body.memberEmails) ? body.memberEmails : [])
-    .map((e) => byEmail.get(String(e).toLowerCase())).filter(Boolean)
-    .map((p) => ({ email: p.email, name: p.name }));
+  const emails = Array.isArray(body.memberEmails) ? body.memberEmails.map((e) => String(e).toLowerCase()) : [];
+  const members = emails.map((e) => byEmail.get(e)).filter(Boolean).map((p) => ({ email: p.email, name: p.name }));
+  if (emails.includes(KAI_MEMBER.email)) members.push(KAI_MEMBER);
   try {
     const chat = await createChat(tenant, { title: body.title, members, by: auth.me });
     notifyAdded(tenant, chat, chat.members.filter((m) => m.email !== auth.me.email), auth.me.name);

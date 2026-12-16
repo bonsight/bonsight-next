@@ -11844,3 +11844,22 @@ a.knx-grab-chip:hover { text-decoration: underline; }
 .knx-um-pending { font-size: 12px; font-weight: 600; color: #B4412F; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .knx-um-trigger--alert { background: #FCEDEB; border-color: #F1C9C2; }
 .knx-um-trigger--alert:hover { background: #F9E0DC; }
+.knx-msg-kai-av { background: var(--knx-deep); color: #fff; display: inline-flex; align-items: center; justify-content: center; font-weight: 700; border-radius: 50%; flex-shrink: 0; }
+.knx-msg-text--kai { white-space: normal; }
+.knx-msg-text--kai p { margin: 0 0 6px; }
+.knx-msg-md-list { display: flex; flex-direction: column; gap: 3px; margin: 2px 0 8px; }
+.knx-msg-md-list:last-child { margin-bottom: 0; }
+.knx-msg-md-list-item { display: flex; gap: 8px; align-items: baseline; }
+.knx-msg-md-list-dot { width: 5px; height: 5px; border-radius: 50%; background: var(--knx-primary); flex-shrink: 0; transform: translateY(-2px); }
+.knx-msg-md-list-item-body > p { margin: 0; }
+.knx-msg-md-msg-para { margin: 0 0 6px; }
+.knx-msg-md-msg-para:last-child { margin-bottom: 0; }
+.knx-msg-text--kai p:last-child { margin-bottom: 0; }
+.knx-msg-text--kai ul, .knx-msg-text--kai ol { margin: 4px 0 6px; padding-left: 18px; }
+.knx-msg-thinking { display: flex; align-items: center; gap: 8px; padding: 4px 20px 8px; font-size: 13px; color: var(--knx-text-muted); }
+.knx-msg-dots { display: inline-flex; gap: 3px; margin-left: 2px; }
+.knx-msg-dots i { width: 4px; height: 4px; border-radius: 50%; background: currentColor; animation: knx-msg-dot 1.2s infinite ease-in-out; }
+.knx-msg-dots i:nth-child(2) { animation-delay: .2s; }
+.knx-msg-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes knx-msg-dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .knx-msg-dots i { animation: none; } }

@@ -1,5 +1,10 @@
 import { tokenAuth, teamRoster, notifyAdded, notifyMentions } from '../_shared';
-import { getChat, isMember, readMessages, readSince, readOlder, markRead, getSeen, postMessage, updateChat } from '@/lib/kaiNext/teamChat';
+import { after } from 'next/server';
+import { getChat, isMember, readMessages, readSince, readOlder, markRead, getSeen, postMessage, updateChat, KAI_MEMBER } from '@/lib/kaiNext/teamChat';
+import { shouldKaiReply, runKaiReply } from '@/lib/kaiNext/kaiInChat';
+
+// Kai responde en segundo plano (after): puede tardar varias consultas.
+export const maxDuration = 300;
 
 const notFound = () => Response.json({ error: 'Conversación no encontrada.' }, { status: 404 });
 
@@ -44,7 +49,14 @@ export async function POST(req, { params }) {
   try {
     const { message, chat: saved } = await postMessage(tenant, chatId, { by: me, text: body.text, refs: body.refs });
     notifyMentions(tenant, saved, message);
-    return Response.json({ message });
+    const kaiReplies = shouldKaiReply(saved, message);
+    if (kaiReplies) {
+      after(() => runKaiReply(tenant, chatId, me).catch(async (err) => {
+        console.error(`[kai-chat] Kai no pudo responder (${tenant}/${chatId}):`, err.message);
+        await postMessage(tenant, chatId, { by: KAI_MEMBER, text: 'No pude responder esta vez (hubo un error). Prueba de nuevo en un momento.', refs: [] }).catch(() => null);
+      }));
+    }
+    return Response.json({ message, kaiReplies });
   } catch (err) {
     return Response.json({ error: err.message }, { status: 400 });
   }
@@ -63,6 +75,7 @@ export async function PATCH(req, { params }) {
     const roster = await teamRoster(tenant);
     const byEmail = new Map(roster.map((p) => [p.email, p]));
     addMembers = body.addEmails.map((e) => byEmail.get(String(e).toLowerCase())).filter(Boolean).map((p) => ({ email: p.email, name: p.name }));
+    if (body.addEmails.map((e) => String(e).toLowerCase()).includes(KAI_MEMBER.email)) addMembers.push(KAI_MEMBER);
   }
   const removeEmails = Array.isArray(body.removeEmails) ? body.removeEmails : [];
   const me = chat.members.find((m) => m.email === auth.email);

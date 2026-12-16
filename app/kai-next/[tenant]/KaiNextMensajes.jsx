@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import KaiNextSidebar, { chatTokenStorageKey } from './KaiNextSidebar';
 import { Avatar } from './KaiNextMeetings';
 import { PriorityLinkChip, usePriorityLinkItems } from './KaiNextPriorityLink';
+import { renderMessage } from '@/lib/shared/markdown';
 
 // Mensajes entre personas del equipo (lib/kaiNext/teamChat.js): conversaciones con una o más
 // personas, menciones con @ (avisan por la bandeja de Kai y por correo) y referencias con # a
@@ -13,6 +14,15 @@ import { PriorityLinkChip, usePriorityLinkItems } from './KaiNextPriorityLink';
 // el pase firmado; la lista de conversaciones, cada 30 s. Nada con la pestaña oculta.
 
 const POLL_MS = 3000;
+// Kai como participante (lib/kaiNext/kaiInChat.js): responde cuando lo mencionan con @Kai, o a todo
+// si la conversación es solo entre una persona y Kai.
+const KAI_EMAIL = 'kai';
+const KAI_OPTION = { email: KAI_EMAIL, name: 'Kai', hint: 'Responde cuando lo mencionas con @Kai' };
+const KAI_THINK_MS = 150000;
+function PersonAvatar({ email, name, size }) {
+  if (email === KAI_EMAIL) return <span className="knx-meeting-avatar knx-msg-kai-av" style={{ width: size, height: size, fontSize: Math.round(size * 0.45) }} aria-hidden="true">K</span>;
+  return <Avatar name={name} size={size} />;
+}
 const LIST_MS = 30000;
 const TYPE_LABEL = { proyecto: 'Proyecto', prueba: 'Prueba', tarea: 'Tarea' };
 
@@ -37,6 +47,7 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // ── Mensaje: texto con @{email} y #{i} ─────────────────────────────────────────────────────────
 function MessageText({ msg, members, me, items, basePath, tenant }) {
   const names = useMemo(() => new Map(members.map((m) => [m.email, m.name])), [members]);
+  if (msg.by.email === KAI_EMAIL) return <div className="knx-msg-text knx-msg-text--kai">{renderMessage(msg.text, { prefix: "knx-msg-md" })}</div>;
   const parts = String(msg.text).split(/(@\{[^}]+\}|#\{\d+\})/g);
   return (
     <p className="knx-msg-text">
@@ -70,8 +81,8 @@ function PeoplePicker({ roster, exclude = [], selected, onToggle }) {
           <li key={p.email}>
             <label>
               <input type="checkbox" checked={selected.includes(p.email)} onChange={() => onToggle(p.email)} />
-              <Avatar name={p.name} size={24} />
-              <span>{p.name}<small>{p.email}</small></span>
+              <PersonAvatar email={p.email} name={p.name} size={24} />
+              <span>{p.name}<small>{p.hint || p.email}</small></span>
             </label>
           </li>
         ))}
@@ -216,6 +227,7 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [needItems, setNeedItems] = useState(false);
   const [seen, setSeen] = useState({}); // email → último mensaje que vio (el «visto»)
+  const [kaiThinking, setKaiThinking] = useState(null); // { chatId, after: n, at } mientras Kai arma su respuesta
   const seenRef = useRef({});
   const messagesRef = useRef([]);
   useEffect(() => { seenRef.current = seen; }, [seen]);
@@ -342,6 +354,13 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
     return () => clearInterval(id);
   }, [state, api, activeId]);
 
+  useEffect(() => {
+    if (!kaiThinking) return undefined;
+    if (messages.some((m) => m.by.email === KAI_EMAIL && m.n > kaiThinking.after)) { setKaiThinking(null); return undefined; }
+    const t = setTimeout(() => setKaiThinking(null), Math.max(0, KAI_THINK_MS - (Date.now() - kaiThinking.at)));
+    return () => clearTimeout(t);
+  }, [kaiThinking, messages]);
+
   const loadOlder = async () => {
     const first = messages[0]?.n;
     if (!first || first <= 1) return;
@@ -359,6 +378,7 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
       const d = await api(`/${activeId}`, { method: 'POST', body: JSON.stringify({ text, refs }) });
       stickRef.current = true;
       mergeMessages([d.message]);
+      if (d.kaiReplies) setKaiThinking({ chatId: activeId, after: d.message.n, at: Date.now() });
       if (refs.length) setNeedItems(true);
       setChats((prev) => prev?.map((c) => (c.id === activeId ? { ...c, lastAt: d.message.at, lastBy: state.me.name, lastPreview: text.replace(/@\{([^}]+)\}/g, '@').replace(/#\{\d+\}/g, '#').slice(0, 140) } : c))
         .sort((a, b) => String(b.lastAt).localeCompare(String(a.lastAt))));
@@ -445,7 +465,7 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
                       <div key={m.n}>
                         {newDay && <div className="knx-msg-day"><span>{fmtDay(m.at)}</span></div>}
                         <div className={`knx-msg-row${mine ? ' knx-msg-row--mine' : ''}${grouped ? ' knx-msg-row--grouped' : ''}${m.mentions?.includes(state.me.email) ? ' knx-msg-row--mentioned' : ''}`}>
-                          {!mine && <span className="knx-msg-av">{!grouped && <Avatar name={m.by.name} size={28} />}</span>}
+                          {!mine && <span className="knx-msg-av">{!grouped && <PersonAvatar email={m.by.email} name={m.by.name} size={28} />}</span>}
                           <div className="knx-msg-bubble">
                             {!grouped && <div className="knx-msg-meta">{!mine && <b>{m.by.name}</b>}<small>{fmtTime(m.at)}</small></div>}
                             <MessageText msg={m} members={active.members} me={state.me} items={items} basePath={basePath} tenant={tenant} />
@@ -461,6 +481,7 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
                     );
                   })}
                 </div>
+                {kaiThinking?.chatId === activeId && <div className="knx-msg-thinking" role="status"><PersonAvatar email={KAI_EMAIL} name="Kai" size={22} /> Kai está pensando<span className="knx-msg-dots" aria-hidden="true"><i /><i /><i /></span></div>}
                 <Composer chat={active} me={state.me} items={items} loadItems={() => setNeedItems(true)} onSend={send} />
               </>
             )}
@@ -511,7 +532,7 @@ function NewChatModal({ roster, me, onClose, onCreate }) {
   const toggle = (email) => setSelected((prev) => (prev.includes(email) ? prev.filter((e) => e !== email) : [...prev, email]));
   return (
     <Modal title="Nueva conversación" onClose={onClose}>
-      <PeoplePicker roster={roster} exclude={[me.email]} selected={selected} onToggle={toggle} />
+      <PeoplePicker roster={[KAI_OPTION, ...roster]} exclude={[me.email]} selected={selected} onToggle={toggle} />
       {selected.length > 1 && (
         <input className="knx-msg-title-input" type="text" placeholder="Nombre de la conversación (opcional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} aria-label="Nombre de la conversación" />
       )}
@@ -541,11 +562,11 @@ function PeopleModal({ chat, roster, me, onClose, onSave }) {
       <input className="knx-msg-title-input" type="text" placeholder="Nombre de la conversación (opcional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} aria-label="Nombre de la conversación" />
       <ul className="knx-msg-members">
         {chat.members.map((m) => (
-          <li key={m.email}><Avatar name={m.name} size={24} /><span>{m.name}{m.email === me.email ? ' (tú)' : ''}</span></li>
+          <li key={m.email}><PersonAvatar email={m.email} name={m.name} size={24} /><span>{m.name}{m.email === me.email ? ' (tú)' : ''}{m.email === KAI_EMAIL ? ' · responde cuando lo mencionas con @Kai' : ''}</span></li>
         ))}
       </ul>
       <p className="knx-msg-sub">Sumar personas del equipo</p>
-      <PeoplePicker roster={roster} exclude={chat.members.map((m) => m.email)} selected={adding} onToggle={(email) => setAdding((prev) => (prev.includes(email) ? prev.filter((e) => e !== email) : [...prev, email]))} />
+      <PeoplePicker roster={[KAI_OPTION, ...roster]} exclude={chat.members.map((m) => m.email)} selected={adding} onToggle={(email) => setAdding((prev) => (prev.includes(email) ? prev.filter((e) => e !== email) : [...prev, email]))} />
       {err && <p className="knx-canvas-error">{err}</p>}
       <div className="knx-msg-modal-actions">
         <button type="button" className="knx-canvas-mini knx-msg-leave" disabled={busy} onClick={() => run({ removeEmails: [me.email] })}>Salir de la conversación</button>
