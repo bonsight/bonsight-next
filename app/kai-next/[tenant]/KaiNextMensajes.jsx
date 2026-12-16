@@ -20,7 +20,7 @@ const KAI_EMAIL = 'kai';
 const KAI_OPTION = { email: KAI_EMAIL, name: 'Kai', hint: 'Responde cuando lo mencionas con @Kai' };
 const KAI_THINK_MS = 150000;
 function PersonAvatar({ email, name, size }) {
-  if (email === KAI_EMAIL) return <span className="knx-meeting-avatar knx-msg-kai-av" style={{ width: size, height: size, fontSize: Math.round(size * 0.45) }} aria-hidden="true">K</span>;
+  if (email === KAI_EMAIL) return <span className="knx-meeting-avatar knx-tc-kai-av" style={{ width: size, height: size, fontSize: Math.round(size * 0.45) }} aria-hidden="true">K</span>;
   return <Avatar name={name} size={size} />;
 }
 const LIST_MS = 30000;
@@ -47,15 +47,15 @@ const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 // ── Mensaje: texto con @{email} y #{i} ─────────────────────────────────────────────────────────
 function MessageText({ msg, members, me, items, basePath, tenant }) {
   const names = useMemo(() => new Map(members.map((m) => [m.email, m.name])), [members]);
-  if (msg.by.email === KAI_EMAIL) return <div className="knx-msg-text knx-msg-text--kai">{renderMessage(msg.text, { prefix: "knx-msg-md" })}</div>;
+  if (msg.by.email === KAI_EMAIL) return <div className="knx-tc-text knx-tc-text--kai">{renderMessage(msg.text, { prefix: "knx-tc-md" })}</div>;
   const parts = String(msg.text).split(/(@\{[^}]+\}|#\{\d+\})/g);
   return (
-    <p className="knx-msg-text">
+    <p className="knx-tc-text">
       {parts.map((part, i) => {
         const mention = part.match(/^@\{([^}]+)\}$/);
         if (mention) {
           const email = mention[1].toLowerCase();
-          return <span key={i} className={`knx-msg-mention${email === me?.email ? ' knx-msg-mention--me' : ''}`}>@{(names.get(email) || email).split(' ')[0]}</span>;
+          return <span key={i} className={`knx-tc-mention${email === me?.email ? ' knx-tc-mention--me' : ''}`}>@{(names.get(email) || email).split(' ')[0]}</span>;
         }
         const ref = part.match(/^#\{(\d+)\}$/);
         if (ref) {
@@ -74,7 +74,7 @@ function PeoplePicker({ roster, exclude = [], selected, onToggle }) {
   const skip = new Set(exclude);
   const list = roster.filter((p) => !skip.has(p.email) && (!q.trim() || `${p.name} ${p.email}`.toLowerCase().includes(q.trim().toLowerCase())));
   return (
-    <div className="knx-msg-picker">
+    <div className="knx-tc-picker">
       <input type="search" placeholder="Buscar persona" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar persona" autoFocus />
       <ul>
         {list.map((p) => (
@@ -86,7 +86,7 @@ function PeoplePicker({ roster, exclude = [], selected, onToggle }) {
             </label>
           </li>
         ))}
-        {!list.length && <li className="knx-msg-picker-empty">Nadie coincide.</li>}
+        {!list.length && <li className="knx-tc-picker-empty">Nadie coincide.</li>}
       </ul>
     </div>
   );
@@ -100,8 +100,8 @@ function Modal({ title, children, onClose }) {
   }, [onClose]);
   return (
     <div className="knx-meetings-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="knx-msg-modal" role="dialog" aria-modal="true" aria-label={title}>
-        <div className="knx-msg-modal-h"><b>{title}</b><button type="button" className="knx-side-panel-close" onClick={onClose} aria-label="Cerrar">×</button></div>
+      <div className="knx-tc-modal" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="knx-tc-modal-h"><b>{title}</b><button type="button" className="knx-side-panel-close" onClick={onClose} aria-label="Cerrar">×</button></div>
         {children}
       </div>
     </div>
@@ -183,17 +183,17 @@ function Composer({ chat, me, items, loadItems, onSend, disabled }) {
   };
 
   return (
-    <div className="knx-msg-composer">
+    <div className="knx-tc-composer">
       {suggest && (
-        <div className="knx-msg-suggest" role="listbox" aria-label={suggest.kind === '@' ? 'Mencionar a' : 'Referenciar'}>
-          <div className="knx-msg-suggest-h">{suggest.kind === '@' ? 'Mencionar a' : 'Proyecto, prueba o tarea'}</div>
-          {suggest.kind === '#' && !items && <div className="knx-msg-suggest-empty">Cargando…</div>}
+        <div className="knx-tc-suggest" role="listbox" aria-label={suggest.kind === '@' ? 'Mencionar a' : 'Referenciar'}>
+          <div className="knx-tc-suggest-h">{suggest.kind === '@' ? 'Mencionar a' : 'Proyecto, prueba o tarea'}</div>
+          {suggest.kind === '#' && !items && <div className="knx-tc-suggest-empty">Cargando…</div>}
           {options.map((o, i) => (
-            <button key={o.key} type="button" role="option" aria-selected={i === sel} className={`knx-msg-suggest-opt${i === sel ? ' knx-msg-suggest-opt--on' : ''}`} onMouseDown={(e) => { e.preventDefault(); pick(o); }}>
+            <button key={o.key} type="button" role="option" aria-selected={i === sel} className={`knx-tc-suggest-opt${i === sel ? ' knx-tc-suggest-opt--on' : ''}`} onMouseDown={(e) => { e.preventDefault(); pick(o); }}>
               <span>{o.label}</span>{o.sub && <small>{o.sub}</small>}
             </button>
           ))}
-          {(suggest.kind === '@' || items) && !options.length && <div className="knx-msg-suggest-empty">{suggest.kind === '@' ? 'Nadie de esta conversación coincide.' : 'Nada coincide.'}</div>}
+          {(suggest.kind === '@' || items) && !options.length && <div className="knx-tc-suggest-empty">{suggest.kind === '@' ? 'Nadie de esta conversación coincide.' : 'Nada coincide.'}</div>}
         </div>
       )}
       <textarea
@@ -208,7 +208,7 @@ function Composer({ chat, me, items, loadItems, onSend, disabled }) {
         aria-label="Mensaje"
         disabled={disabled}
       />
-      <button type="button" className="knx-new-chat knx-msg-send" onClick={send} disabled={!text.trim() || sending || disabled}>{sending ? 'Enviando…' : 'Enviar'}</button>
+      <button type="button" className="knx-new-chat knx-tc-send" onClick={send} disabled={!text.trim() || sending || disabled}>{sending ? 'Enviando…' : 'Enviar'}</button>
     </div>
   );
 }
@@ -412,22 +412,22 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
         onDeleteChat={handleDeleteChat} onLogout={handleLogout} loggingOut={loggingOut} active="mensajes"
       />
       <main className="knx-main">
-        <div className={`knx-msg${activeId ? ' knx-msg--open' : ''}`}>
-          <aside className="knx-msg-list" aria-label="Conversaciones">
-            <div className="knx-msg-list-h">
+        <div className={`knx-tc${activeId ? ' knx-tc--open' : ''}`}>
+          <aside className="knx-tc-list" aria-label="Conversaciones">
+            <div className="knx-tc-list-h">
               <h1>Mensajes</h1>
               <button type="button" className="knx-new-chat" onClick={() => setNewOpen(true)} disabled={!state}>+ Nueva</button>
             </div>
-            {chats === null && !err && <p className="knx-msg-empty">Cargando…</p>}
-            {chats?.length === 0 && <p className="knx-msg-empty">Todavía no tienes conversaciones. Crea una con una o más personas del equipo.</p>}
+            {chats === null && !err && <p className="knx-tc-empty">Cargando…</p>}
+            {chats?.length === 0 && <p className="knx-tc-empty">Todavía no tienes conversaciones. Crea una con una o más personas del equipo.</p>}
             <ul>
               {chats?.map((c) => (
                 <li key={c.id}>
-                  <button type="button" className={`knx-msg-item${c.id === activeId ? ' knx-msg-item--on' : ''}${c.unread ? ' knx-msg-item--unread' : ''}`} onClick={() => setActiveId(c.id)}>
+                  <button type="button" className={`knx-tc-item${c.id === activeId ? ' knx-tc-item--on' : ''}${c.unread ? ' knx-tc-item--unread' : ''}`} onClick={() => setActiveId(c.id)}>
                     <Avatar name={chatName(c, state?.me)} size={32} />
-                    <span className="knx-msg-item-main">
-                      <span className="knx-msg-item-top"><b>{chatName(c, state?.me)}</b><small>{fmtListTime(c.lastAt)}</small></span>
-                      <span className="knx-msg-item-prev">{c.lastPreview ? `${c.lastBy ? `${c.lastBy.split(' ')[0]}: ` : ''}${c.lastPreview}` : 'Sin mensajes todavía'}</span>
+                    <span className="knx-tc-item-main">
+                      <span className="knx-tc-item-top"><b>{chatName(c, state?.me)}</b><small>{fmtListTime(c.lastAt)}</small></span>
+                      <span className="knx-tc-item-prev">{c.lastPreview ? `${c.lastBy ? `${c.lastBy.split(' ')[0]}: ` : ''}${c.lastPreview}` : 'Sin mensajes todavía'}</span>
                     </span>
                     {c.unread > 0 && <span className="knx-nav-count">{c.unread}</span>}
                   </button>
@@ -436,22 +436,22 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
             </ul>
           </aside>
 
-          <section className="knx-msg-pane" aria-label="Conversación">
-            {!active && <div className="knx-msg-placeholder"><p>{chats?.length ? 'Elige una conversación.' : 'Las conversaciones con tu equipo aparecen aquí.'}</p></div>}
+          <section className="knx-tc-pane" aria-label="Conversación">
+            {!active && <div className="knx-tc-placeholder"><p>{chats?.length ? 'Elige una conversación.' : 'Las conversaciones con tu equipo aparecen aquí.'}</p></div>}
             {active && state && (
               <>
-                <header className="knx-msg-pane-h">
-                  <button type="button" className="knx-msg-back" onClick={() => setActiveId(null)} aria-label="Volver a la lista">←</button>
-                  <div className="knx-msg-pane-title">
+                <header className="knx-tc-pane-h">
+                  <button type="button" className="knx-tc-back" onClick={() => setActiveId(null)} aria-label="Volver a la lista">←</button>
+                  <div className="knx-tc-pane-title">
                     <b>{chatName(active, state.me)}</b>
                     <small>{active.members.map((m) => (m.email === state.me.email ? 'Tú' : m.name.split(' ')[0])).join(', ')}</small>
                   </div>
                   <button type="button" className="knx-canvas-mini" onClick={() => setPeopleOpen(true)}>Personas ({active.members.length})</button>
                 </header>
-                <div className="knx-msg-messages" ref={listRef} onScroll={(e) => { const el = e.currentTarget; stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
-                  {hasOlder && <button type="button" className="knx-canvas-mini knx-msg-older" onClick={loadOlder}>Ver mensajes anteriores</button>}
-                  {loadingChat && <p className="knx-msg-empty">Cargando…</p>}
-                  {!loadingChat && !messages.length && <p className="knx-msg-empty">Escribe el primer mensaje. Usa @ para mencionar a alguien y # para referenciar un proyecto o una tarea.</p>}
+                <div className="knx-tc-messages" ref={listRef} onScroll={(e) => { const el = e.currentTarget; stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
+                  {hasOlder && <button type="button" className="knx-canvas-mini knx-tc-older" onClick={loadOlder}>Ver mensajes anteriores</button>}
+                  {loadingChat && <p className="knx-tc-empty">Cargando…</p>}
+                  {!loadingChat && !messages.length && <p className="knx-tc-empty">Escribe el primer mensaje. Usa @ para mencionar a alguien y # para referenciar un proyecto o una tarea.</p>}
                   {messages.map((m, i) => {
                     const prev = messages[i - 1];
                     const newDay = !prev || new Date(prev.at).toDateString() !== new Date(m.at).toDateString();
@@ -463,17 +463,17 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
                     const isMyLast = mine && !messages.slice(i + 1).some((x) => x.by.email === state.me.email);
                     return (
                       <div key={m.n}>
-                        {newDay && <div className="knx-msg-day"><span>{fmtDay(m.at)}</span></div>}
-                        <div className={`knx-msg-row${mine ? ' knx-msg-row--mine' : ''}${grouped ? ' knx-msg-row--grouped' : ''}${m.mentions?.includes(state.me.email) ? ' knx-msg-row--mentioned' : ''}`}>
-                          {!mine && <span className="knx-msg-av">{!grouped && <PersonAvatar email={m.by.email} name={m.by.name} size={28} />}</span>}
-                          <div className="knx-msg-bubble">
-                            {!grouped && <div className="knx-msg-meta">{!mine && <b>{m.by.name}</b>}<small>{fmtTime(m.at)}</small></div>}
+                        {newDay && <div className="knx-tc-day"><span>{fmtDay(m.at)}</span></div>}
+                        <div className={`knx-tc-row${mine ? ' knx-tc-row--mine' : ''}${grouped ? ' knx-tc-row--grouped' : ''}${m.mentions?.includes(state.me.email) ? ' knx-tc-row--mentioned' : ''}`}>
+                          {!mine && <span className="knx-tc-av">{!grouped && <PersonAvatar email={m.by.email} name={m.by.name} size={28} />}</span>}
+                          <div className="knx-tc-bubble">
+                            {!grouped && <div className="knx-tc-meta">{!mine && <b>{m.by.name}</b>}<small>{fmtTime(m.at)}</small></div>}
                             <MessageText msg={m} members={active.members} me={state.me} items={items} basePath={basePath} tenant={tenant} />
-                            {mine && <span className={`knx-msg-check${allSeen ? ' knx-msg-check--seen' : ''}`} title={allSeen ? 'Visto' : 'Enviado'} aria-label={allSeen ? 'Visto' : 'Enviado'}>{allSeen ? '✓✓' : '✓'}</span>}
+                            {mine && <span className={`knx-tc-check${allSeen ? ' knx-tc-check--seen' : ''}`} title={allSeen ? 'Visto' : 'Enviado'} aria-label={allSeen ? 'Visto' : 'Enviado'}>{allSeen ? '✓✓' : '✓'}</span>}
                           </div>
                         </div>
                         {isMyLast && (
-                          <div className="knx-msg-seen">
+                          <div className="knx-tc-seen">
                             {allSeen && others.length > 1 ? 'Visto por todos' : seenBy.length ? `Visto por ${seenBy.map((x) => x.name.split(' ')[0]).join(', ')}` : 'Enviado'}
                           </div>
                         )}
@@ -481,11 +481,11 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
                     );
                   })}
                 </div>
-                {kaiThinking?.chatId === activeId && <div className="knx-msg-thinking" role="status"><PersonAvatar email={KAI_EMAIL} name="Kai" size={22} /> Kai está pensando<span className="knx-msg-dots" aria-hidden="true"><i /><i /><i /></span></div>}
+                {kaiThinking?.chatId === activeId && <div className="knx-tc-thinking" role="status"><PersonAvatar email={KAI_EMAIL} name="Kai" size={22} /> Kai está pensando<span className="knx-tc-dots" aria-hidden="true"><i /><i /><i /></span></div>}
                 <Composer chat={active} me={state.me} items={items} loadItems={() => setNeedItems(true)} onSend={send} />
               </>
             )}
-            {err && <p className="knx-canvas-error knx-msg-err" role="alert">{err} <button type="button" className="knx-canvas-mini" onClick={() => setErr(null)}>Cerrar</button></p>}
+            {err && <p className="knx-canvas-error knx-tc-err" role="alert">{err} <button type="button" className="knx-canvas-mini" onClick={() => setErr(null)}>Cerrar</button></p>}
           </section>
         </div>
       </main>
@@ -534,10 +534,10 @@ function NewChatModal({ roster, me, onClose, onCreate }) {
     <Modal title="Nueva conversación" onClose={onClose}>
       <PeoplePicker roster={[KAI_OPTION, ...roster]} exclude={[me.email]} selected={selected} onToggle={toggle} />
       {selected.length > 1 && (
-        <input className="knx-msg-title-input" type="text" placeholder="Nombre de la conversación (opcional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} aria-label="Nombre de la conversación" />
+        <input className="knx-tc-title-input" type="text" placeholder="Nombre de la conversación (opcional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} aria-label="Nombre de la conversación" />
       )}
       {err && <p className="knx-canvas-error">{err}</p>}
-      <div className="knx-msg-modal-actions">
+      <div className="knx-tc-modal-actions">
         <button type="button" className="knx-canvas-mini" onClick={onClose}>Cancelar</button>
         <button type="button" className="knx-new-chat" disabled={!selected.length || busy} onClick={async () => {
           setBusy(true); setErr(null);
@@ -559,17 +559,17 @@ function PeopleModal({ chat, roster, me, onClose, onSave }) {
   };
   return (
     <Modal title="Personas de la conversación" onClose={onClose}>
-      <input className="knx-msg-title-input" type="text" placeholder="Nombre de la conversación (opcional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} aria-label="Nombre de la conversación" />
-      <ul className="knx-msg-members">
+      <input className="knx-tc-title-input" type="text" placeholder="Nombre de la conversación (opcional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} aria-label="Nombre de la conversación" />
+      <ul className="knx-tc-members">
         {chat.members.map((m) => (
           <li key={m.email}><PersonAvatar email={m.email} name={m.name} size={24} /><span>{m.name}{m.email === me.email ? ' (tú)' : ''}{m.email === KAI_EMAIL ? ' · responde cuando lo mencionas con @Kai' : ''}</span></li>
         ))}
       </ul>
-      <p className="knx-msg-sub">Sumar personas del equipo</p>
+      <p className="knx-tc-sub">Sumar personas del equipo</p>
       <PeoplePicker roster={[KAI_OPTION, ...roster]} exclude={chat.members.map((m) => m.email)} selected={adding} onToggle={(email) => setAdding((prev) => (prev.includes(email) ? prev.filter((e) => e !== email) : [...prev, email]))} />
       {err && <p className="knx-canvas-error">{err}</p>}
-      <div className="knx-msg-modal-actions">
-        <button type="button" className="knx-canvas-mini knx-msg-leave" disabled={busy} onClick={() => run({ removeEmails: [me.email] })}>Salir de la conversación</button>
+      <div className="knx-tc-modal-actions">
+        <button type="button" className="knx-canvas-mini knx-tc-leave" disabled={busy} onClick={() => run({ removeEmails: [me.email] })}>Salir de la conversación</button>
         <button type="button" className="knx-new-chat" disabled={busy || (!adding.length && title === (chat.title || ''))} onClick={() => run({ addEmails: adding, title })}>{busy ? 'Guardando…' : 'Guardar'}</button>
       </div>
     </Modal>
