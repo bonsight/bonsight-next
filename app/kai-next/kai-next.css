@@ -11734,22 +11734,6 @@ a.knx-grab-chip:hover { text-decoration: underline; }
   .knx-grab-join-row button { flex: 1 1 100%; }
 }
 .knx-grab-row-title .knx-rsvp-badge, .knx-grab-row-meta .knx-rsvp-badge { margin-left: 0; }
-/* Con muchos proyectos el menú se pasaba del alto de la pantalla y empujaba el resto del sidebar.
-   Ahora el menú puede achicarse y lo que cede es la lista de proyectos, que scrollea igual que la
-   de chats (barra fina que aparece al pasar el mouse). */
-.knx-sidebar-nav { flex-shrink: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; scrollbar-width: none; }
-.knx-sidebar-nav::-webkit-scrollbar { display: none; }
-.knx-sidebar-nav > * { flex-shrink: 0; }
-.knx-sidebar-nav > .knx-sidebar-sublist {
-  flex: 0 1 auto; min-height: 48px; max-height: 40vh;
-  overflow-y: auto; overflow-x: hidden; overscroll-behavior: contain;
-  scrollbar-width: thin; scrollbar-color: transparent transparent;
-}
-.knx-sidebar-nav > .knx-sidebar-sublist:hover { scrollbar-color: var(--knx-border) transparent; }
-.knx-sidebar-nav > .knx-sidebar-sublist::-webkit-scrollbar { width: 6px; }
-.knx-sidebar-nav > .knx-sidebar-sublist::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
-.knx-sidebar-nav > .knx-sidebar-sublist:hover::-webkit-scrollbar-thumb { background: var(--knx-border); }
-.knx-chat-list { min-height: 72px; }
 
 /* ── Mensajes entre personas del equipo (KaiNextMensajes.jsx) ───────────────────────────────── */
 .knx-nav-count { margin-left: auto; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 999px; background: var(--knx-deep); color: #fff; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; font-variant-numeric: tabular-nums; }
@@ -11863,3 +11847,66 @@ a.knx-grab-chip:hover { text-decoration: underline; }
 .knx-tc-dots i:nth-child(3) { animation-delay: .4s; }
 @keyframes knx-tc-dot { 0%, 80%, 100% { opacity: .25; } 40% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .knx-tc-dots i { animation: none; } }
+
+/* ── Sidebar en tres zonas (KaiNextSidebar.jsx, 2026-12-16) ──────────────────────────────────
+   Arriba y abajo fijos; el medio es la única zona con scroll. Filas de 32 px en una línea. */
+.knx-sb { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.knx-sb-top { flex-shrink: 0; display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.knx-sb-tenant { position: relative; display: flex; align-items: center; gap: 10px; padding: 6px 8px; border: 1px solid var(--knx-border); border-radius: 10px; background: #fff; min-width: 0; }
+.knx-sb-tenant-text { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.knx-sb-tenant-name { font-size: 13.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.knx-sb-scope { display: inline-flex; align-items: center; gap: 4px; border: 0; background: transparent; padding: 0; font: inherit; font-size: 12px; color: var(--knx-text-muted); cursor: pointer; text-align: left; min-width: 0; }
+.knx-sb-scope span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.knx-sb-scope:hover:not(:disabled) { color: var(--knx-deep); }
+.knx-sb-scope:disabled { cursor: default; }
+.knx-sb-scope-pop { top: calc(100% + 4px); left: 0; right: 0; }
+.knx-sb-nav { display: flex; flex-direction: column; gap: 1px; }
+.knx-sb-nav .knx-nav-link { height: 32px; padding: 0 10px; font-size: 13.5px; box-sizing: border-box; }
+
+.knx-sb-mid { flex: 1 1 auto; min-height: 0; overflow-y: auto; overflow-x: hidden; margin: 12px -12px 0; padding: 4px 12px 8px; border-top: 1px solid var(--knx-border); overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: transparent transparent; }
+.knx-sb-mid:hover { scrollbar-color: var(--knx-border) transparent; }
+.knx-sb-mid::-webkit-scrollbar { width: 6px; }
+.knx-sb-mid::-webkit-scrollbar-thumb { background: transparent; border-radius: 3px; }
+.knx-sb-mid:hover::-webkit-scrollbar-thumb { background: var(--knx-border); }
+.knx-sb-group { padding-top: 6px; }
+.knx-sb-group-h { display: flex; align-items: center; gap: 4px; height: 32px; }
+.knx-sb-group-title { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; font: inherit; font-size: 11.5px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--knx-text-muted); cursor: pointer; }
+.knx-sb-group-title:hover { background: #EAEEEC; color: var(--knx-text); }
+.knx-sb-group--closed .knx-sb-group-title { opacity: .8; }
+.knx-sb-group-add { width: 26px; height: 26px; flex-shrink: 0; display: inline-flex; align-items: center; justify-content: center; border-radius: 6px; color: var(--knx-text-muted); text-decoration: none; }
+.knx-sb-group-add:hover { background: #EAEEEC; color: var(--knx-deep); }
+.knx-sb-group-body { display: flex; flex-direction: column; gap: 1px; }
+.knx-sb-row { position: relative; display: flex; align-items: center; height: 32px; border-radius: 8px; min-width: 0; }
+.knx-sb-row:hover { background: #EAEEEC; }
+.knx-sb-row--active, .knx-sb-row--active:hover { background: var(--knx-soft-bg); }
+.knx-sb-row-main { flex: 1; min-width: 0; height: 100%; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 0; background: transparent; font: inherit; font-size: 13.5px; color: var(--knx-text); text-decoration: none; text-align: left; cursor: pointer; }
+.knx-sb-row--active .knx-sb-row-main { color: var(--knx-deep); font-weight: 600; }
+.knx-sb-row-label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.knx-sb-row-pin-mark { display: inline-flex; color: var(--knx-primary); flex-shrink: 0; }
+.knx-sb-row-btn { display: none; width: 26px; height: 26px; flex-shrink: 0; align-items: center; justify-content: center; border: 0; border-radius: 6px; background: transparent; color: var(--knx-text-muted); cursor: pointer; padding: 0; }
+.knx-sb-row:hover .knx-sb-row-btn, .knx-sb-row-btn:focus-visible { display: inline-flex; }
+.knx-sb-row-btn:hover { background: #DDE5E1; color: var(--knx-deep); }
+.knx-sb-row:last-child .knx-sb-row-btn:last-child { margin-right: 2px; }
+.knx-sb-see-all { display: flex; align-items: center; height: 30px; padding: 0 10px; font-size: 12.5px; font-weight: 600; color: var(--knx-primary); text-decoration: none; border-radius: 8px; }
+.knx-sb-see-all:hover { background: #EAEEEC; }
+.knx-sb-empty { margin: 0; padding: 4px 10px 6px; font-size: 12.5px; color: var(--knx-text-muted); }
+.knx-sb-bottom { flex-shrink: 0; }
+.knx-mobile-menu-btn { position: relative; }
+.knx-mobile-menu-dot { position: absolute; top: 4px; right: 4px; width: 9px; height: 9px; border-radius: 50%; background: #C2413A; border: 2px solid #fff; }
+@media (hover: none) { .knx-sb-row-btn { display: inline-flex; opacity: .55; } }
+/* Filas de los grupos del sidebar: grises y más chicas que la navegación (pedido de Rafa). */
+.knx-sb-row { height: 30px; }
+.knx-sb-row-main { font-size: 12.5px; color: var(--knx-text-muted); }
+.knx-sb-row:hover .knx-sb-row-main { color: var(--knx-text); }
+.knx-sb-row--active .knx-sb-row-main { color: var(--knx-deep); }
+.knx-sb-row:has(.knx-nav-count--alert) .knx-sb-row-main { color: var(--knx-text); font-weight: 600; }
+.knx-sb-see-all { height: 28px; font-size: 12px; }
+
+/* Emoticones en el editor de Mensajes */
+.knx-tc-emoji-wrap { position: relative; flex-shrink: 0; }
+.knx-tc-emoji-btn { width: 42px; height: 42px; border: 1px solid var(--knx-border); border-radius: 12px; background: #fff; font-size: 19px; line-height: 1; cursor: pointer; }
+.knx-tc-emoji-btn:hover { background: #F2F5F3; }
+.knx-tc-emoji-scrim { position: fixed; inset: 0; z-index: 4; }
+.knx-tc-emoji-pop { position: absolute; right: 0; bottom: calc(100% + 6px); z-index: 5; width: 300px; max-width: calc(100vw - 32px); display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; padding: 8px; background: #fff; border: 1px solid var(--knx-border); border-radius: 12px; box-shadow: 0 10px 30px rgba(11, 16, 32, .14); }
+.knx-tc-emoji-pop button { aspect-ratio: 1; border: 0; border-radius: 8px; background: transparent; font-size: 19px; line-height: 1; cursor: pointer; padding: 0; }
+.knx-tc-emoji-pop button:hover { background: var(--knx-soft-bg); }

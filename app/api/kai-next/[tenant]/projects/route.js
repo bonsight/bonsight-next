@@ -14,6 +14,11 @@ export async function GET(req, { params }) {
   }
   const level = resolveProjectAccessLevel(identity);
   const metas = await listProjectsForPerson(tenant, { ...level, personId: identity.personId, empresaIds: identity.empresaIds });
+  // ?light=1 (el sidebar): solo los datos del proyecto, sin el resumen — el resumen lee las tareas,
+  // pruebas y aportes de cada proyecto y el sidebar no lo usa.
+  if (new URL(req.url).searchParams.get('light') === '1') {
+    return Response.json({ projects: metas.map(({ id, name, empresaId, status, projectKind, updatedAt, createdAt }) => ({ id, name, empresaId, status, projectKind, updatedAt, createdAt })), level });
+  }
   const projects = await Promise.all(metas.map(async (m) => ({ ...m, summary: await summarizeProjectForList(tenant, m) })));
   return Response.json({ projects, level });
 }

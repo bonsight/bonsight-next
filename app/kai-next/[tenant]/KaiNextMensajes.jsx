@@ -42,6 +42,8 @@ function fmtListTime(iso) {
   const d = new Date(iso);
   return d.toDateString() === new Date().toDateString() ? fmtTime(iso) : d.toLocaleDateString('es', { day: 'numeric', month: 'short' });
 }
+// Emoticones más usados en un chat de trabajo (pedido del equipo, 2026-12-16).
+const EMOJIS = ['😀', '😂', '🙂', '😉', '😊', '😍', '🤔', '😅', '😬', '😮', '😢', '😡', '🙏', '👍', '👎', '👏', '🙌', '💪', '👀', '🤝', '✅', '❌', '⚠️', '🔥', '🚀', '🎉', '💡', '📌', '📎', '📅', '⏰', '📈', '📉', '💰', '🐛', '🔧', '☕', '❤️', '💯', '👌'];
 const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 // ── Mensaje: texto con @{email} y #{i} ─────────────────────────────────────────────────────────
@@ -116,7 +118,17 @@ function Composer({ chat, me, items, loadItems, onSend, disabled }) {
   const [suggest, setSuggest] = useState(null); // { kind: '@'|'#', query, start }
   const [sel, setSel] = useState(0);
   const [sending, setSending] = useState(false);
+  const [emojiOpen, setEmojiOpen] = useState(false);
   const ref = useRef(null);
+  // Inserta el emoji donde está el cursor (o al final) y deja el foco en el texto.
+  const insertEmoji = (emoji) => {
+    const el = ref.current;
+    const start = el?.selectionStart ?? text.length;
+    const end = el?.selectionEnd ?? text.length;
+    setText(text.slice(0, start) + emoji + text.slice(end));
+    setEmojiOpen(false);
+    requestAnimationFrame(() => { if (!el) return; el.focus(); const pos = start + emoji.length; el.setSelectionRange(pos, pos); });
+  };
 
   const others = chat.members.filter((m) => m.email !== me.email);
   const options = useMemo(() => {
@@ -208,6 +220,17 @@ function Composer({ chat, me, items, loadItems, onSend, disabled }) {
         aria-label="Mensaje"
         disabled={disabled}
       />
+      <div className="knx-tc-emoji-wrap">
+        <button type="button" className="knx-tc-emoji-btn" onClick={() => setEmojiOpen((v) => !v)} aria-label="Emoticones" aria-expanded={emojiOpen} title="Emoticones" disabled={disabled}>😊</button>
+        {emojiOpen && (
+          <>
+            <div className="knx-tc-emoji-scrim" onClick={() => setEmojiOpen(false)} aria-hidden="true" />
+            <div className="knx-tc-emoji-pop" role="dialog" aria-label="Elegir emoticón">
+              {EMOJIS.map((e) => <button key={e} type="button" onClick={() => insertEmoji(e)} aria-label={`Insertar ${e}`}>{e}</button>)}
+            </div>
+          </>
+        )}
+      </div>
       <button type="button" className="knx-new-chat knx-tc-send" onClick={send} disabled={!text.trim() || sending || disabled}>{sending ? 'Enviando…' : 'Enviar'}</button>
     </div>
   );
