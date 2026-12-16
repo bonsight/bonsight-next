@@ -51,8 +51,10 @@ function MessageText({ msg, members, me, items, basePath, tenant }) {
   const names = useMemo(() => new Map(members.map((m) => [m.email, m.name])), [members]);
   if (msg.by.email === KAI_EMAIL) return <div className="knx-tc-text knx-tc-text--kai">{renderMessage(msg.text, { prefix: "knx-tc-md" })}</div>;
   const parts = String(msg.text).split(/(@\{[^}]+\}|#\{\d+\})/g);
+  // Solo emoticones (hasta 3): se muestran grandes.
+  const jumbo = /^(\p{Extended_Pictographic}(\uFE0F|\u200D\p{Extended_Pictographic})*\s*){1,3}$/u.test(String(msg.text).trim());
   return (
-    <p className="knx-tc-text">
+    <p className={`knx-tc-text${jumbo ? ' knx-tc-text--jumbo' : ''}`}>
       {parts.map((part, i) => {
         const mention = part.match(/^@\{([^}]+)\}$/);
         if (mention) {
