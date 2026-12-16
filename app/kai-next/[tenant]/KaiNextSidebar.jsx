@@ -61,6 +61,18 @@ export default function KaiNextSidebar({
 }) {
   const navLinkClass = (id) => `knx-nav-link${active === id ? ' knx-nav-link--active' : ''}`;
   const chatUnread = useChatUnread(tenant, active === 'mensajes');
+  // Título de la pestaña con lo pendiente (mensajes + avisos de Kai): «(4) Reuniones · Bonsight».
+  const [avisos, setAvisos] = useState(0);
+  useEffect(() => {
+    const on = (e) => setAvisos(Number(e.detail) || 0);
+    window.addEventListener('kai-avisos', on);
+    return () => window.removeEventListener('kai-avisos', on);
+  }, []);
+  useEffect(() => {
+    const total = chatUnread + avisos;
+    const base = document.title.replace(/^\(\d+\+?\)\s*/, '');
+    document.title = total > 0 ? `(${total > 99 ? '99+' : total}) ${base}` : base;
+  }, [chatUnread, avisos]);
   const searchParams = useSearchParams();
   const activeProjectId = searchParams.get('p');
 
@@ -212,10 +224,10 @@ export default function KaiNextSidebar({
             Activities
           </a>
         )}
-        <a className={navLinkClass('mensajes')} href={`${basePath}/${tenant}/mensajes`}>
+        <a className={`${navLinkClass('mensajes')}${chatUnread > 0 ? ' knx-nav-link--alert' : ''}`} href={`${basePath}/${tenant}/mensajes`}>
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>
           Mensajes
-          {chatUnread > 0 && <span className="knx-nav-count" aria-label={`${chatUnread} sin leer`}>{chatUnread > 99 ? '99+' : chatUnread}</span>}
+          {chatUnread > 0 && <span className="knx-nav-count knx-nav-count--alert" aria-label={`${chatUnread} sin leer`}>{chatUnread > 99 ? '99+' : chatUnread}</span>}
         </a>
         {/* Reuniones: en todos los tenants (desde 2026-12-01, pedido de Rafa para Sesuveca). */}
         {showSection('reuniones') && (

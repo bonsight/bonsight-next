@@ -174,6 +174,8 @@ export default function KaiNextUserMenu({ tenant, basePath = '', userName, userH
   const [anchor, setAnchor] = useState(null);
   const [inbox, setInbox] = useState({ items: [], unread: 0 });
   const [pwOpen, setPwOpen] = useState(false);
+  // El sidebar suma estos avisos a los mensajes sin leer para el título de la pestaña.
+  useEffect(() => { window.dispatchEvent(new CustomEvent('kai-avisos', { detail: inbox.unread || 0 })); }, [inbox.unread]);
   const triggerRef = useRef(null);
   const menuRef = useRef(null);
 
@@ -256,7 +258,7 @@ export default function KaiNextUserMenu({ tenant, basePath = '', userName, userH
           </div>
         </>
       )}
-      <button ref={triggerRef} type="button" className={`knx-user-row knx-um-trigger${open ? ' knx-um-trigger--open' : ''}`} aria-haspopup="menu" aria-expanded={open}
+      <button ref={triggerRef} type="button" className={`knx-user-row knx-um-trigger${open ? ' knx-um-trigger--open' : ''}${inbox.unread > 0 && !open ? ' knx-um-trigger--alert' : ''}`} aria-haspopup="menu" aria-expanded={open}
         aria-label={inbox.unread ? `${userName}: ${inbox.unread} avisos sin leer` : undefined} onClick={() => { if (open) closeAll(); else setOpen(true); }}>
         <span className="knx-um-avwrap">
           <span className="knx-user-avatar">{initials(userName)}</span>
@@ -264,7 +266,9 @@ export default function KaiNextUserMenu({ tenant, basePath = '', userName, userH
         </span>
         <span className="knx-user-info">
           <span className="knx-user-name">{userName}</span>
-          {userHandle && <span className="knx-user-handle">{userHandle}</span>}
+          {inbox.unread > 0
+            ? <span className="knx-um-pending">{inbox.unread} {inbox.unread === 1 ? 'aviso sin ver' : 'avisos sin ver'}</span>
+            : userHandle && <span className="knx-user-handle">{userHandle}</span>}
         </span>
         <span className="knx-um-caret" aria-hidden="true">{open ? '▾' : '▴'}</span>
       </button>
