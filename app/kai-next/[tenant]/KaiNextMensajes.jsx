@@ -70,6 +70,51 @@ function MessageText({ msg, members, me, items, basePath, tenant }) {
   );
 }
 
+// ── Reacciones ─────────────────────────────────────────────────────────────────────────────────
+const QUICK_REACTIONS = ['👍', '❤️', '😂', '🎉', '🙏'];
+
+// Barra que aparece al pasar el mouse por un mensaje: reacciones rápidas y «+» con todos.
+function ReactBar({ mine, onReact }) {
+  const [more, setMore] = useState(false);
+  return (
+    <div className={`knx-tc-reactbar${mine ? ' knx-tc-reactbar--mine' : ''}${more ? ' knx-tc-reactbar--open' : ''}`} role="toolbar" aria-label="Reaccionar">
+      {QUICK_REACTIONS.map((e) => <button key={e} type="button" onClick={() => onReact(e)} aria-label={`Reaccionar con ${e}`}>{e}</button>)}
+      <button type="button" className="knx-tc-reactbar-more" onClick={() => setMore((v) => !v)} aria-label="Más emoticones" aria-expanded={more}>+</button>
+      {more && (
+        <>
+          <div className="knx-tc-emoji-scrim" onClick={() => setMore(false)} aria-hidden="true" />
+          <div className="knx-tc-emoji-pop knx-tc-react-pop" role="dialog" aria-label="Elegir reacción">
+            {EMOJIS.map((e) => <button key={e} type="button" onClick={() => { onReact(e); setMore(false); }} aria-label={`Reaccionar con ${e}`}>{e}</button>)}
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+// Reacciones bajo un mensaje: «👍 2», resaltada si la mía está; clic pone o saca la mía.
+function Reactions({ list, me, members, onReact, mine }) {
+  const entries = Object.entries(list ?? {}).filter(([, who]) => who?.length);
+  if (!entries.length) return null;
+  const names = new Map(members.map((m) => [m.email, m.name.split(' ')[0]]));
+  return (
+    <div className={`knx-tc-reactions${mine ? ' knx-tc-reactions--mine' : ''}`}>
+      {entries.map(([e, who]) => {
+        const iDid = who.includes(me.email);
+        const others = who.filter((x) => x !== me.email).map((x) => names.get(x) || x);
+        const label = iDid
+          ? (others.length ? `Tú y ${others.join(', ')} reaccionaron` : 'Reaccionaste')
+          : `${others.join(', ')} ${others.length > 1 ? 'reaccionaron' : 'reaccionó'}`;
+        return (
+          <button key={e} type="button" className={`knx-tc-reaction${iDid ? ' knx-tc-reaction--me' : ''}`} onClick={() => onReact(e)} title={`${label} con ${e}`} aria-pressed={iDid}>
+            <span>{e}</span><b>{who.length}</b>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 // ── Elegir personas (nueva conversación y sumar personas) ──────────────────────────────────────
 function PeoplePicker({ roster, exclude = [], selected, onToggle }) {
   const [q, setQ] = useState('');
@@ -250,6 +295,8 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [needItems, setNeedItems] = useState(false);
   const [seen, setSeen] = useState({}); // email → último mensaje que vio (el «visto»)
+  const [reactions, setReactions] = useState({}); // n → { emoji: [emails] }
+  const rvRef = useRef(0); // versión de reacciones que ya tenemos (ver teamChat.js)
   const [kaiThinking, setKaiThinking] = useState(null); // { chatId, after: n, at } mientras Kai arma su respuesta
   const seenRef = useRef({});
   const messagesRef = useRef([]);
@@ -323,7 +370,7 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
   useEffect(() => {
     if (!activeId || !state) return;
     let cancelled = false;
-    setLoadingChat(true); setMessages([]); setSeen({}); lastNRef.current = 0; stickRef.current = true;
+    setLoadingChat(true); setMessages([]); setSeen({}); setReactions({}); rvRef.current = 0; lastNRef.current = 0; stickRef.current = true;
     try { const u = new URL(window.location.href); u.searchParams.set('c', activeId); window.history.replaceState(null, '', u); } catch { /* nada */ }
     api(`/${activeId}`).then((d) => {
       if (cancelled) return;
@@ -333,6 +380,8 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
       for (const m of d.messages) implied[m.by.email] = Math.max(implied[m.by.email] ?? 0, m.n);
       const base = d.seen ?? {};
       setSeen(Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(implied)])].map((e) => [e, Math.max(base[e] ?? 0, implied[e] ?? 0)])));
+      setReactions(d.reactions ?? {});
+      rvRef.current = d.rv ?? 0;
       lastNRef.current = d.messages.length ? d.messages[d.messages.length - 1].n : 0;
       setHasOlder((d.messages[0]?.n ?? 1) > 1);
       setChats((prev) => prev?.map((c) => (c.id === activeId ? { ...d.chat, unread: 0 } : c)));
@@ -353,8 +402,9 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
         const myLast = [...messagesRef.current].reverse().find((m) => m.by.email === me)?.n ?? 0;
         const chat = chatsRef.current?.find((c) => c.id === activeId);
         const pending = myLast > 0 && (chat?.members ?? []).some((m) => m.email !== me && (seenRef.current[m.email] ?? 0) < myLast);
-        const d = await api(`/${activeId}?after=${lastNRef.current || 0}${pending ? '&seen=1' : ''}`);
+        const d = await api(`/${activeId}?after=${lastNRef.current || 0}&rv=${rvRef.current}${pending ? '&seen=1' : ''}`);
         if (d.seen) mergeSeen(d.seen);
+        if (d.reactions) { setReactions(d.reactions); rvRef.current = d.rv ?? rvRef.current; }
         if (d.messages?.length) {
           mergeMessages(d.messages);
           if (d.messages.some((m) => m.refs?.length)) setNeedItems(true);
@@ -394,6 +444,23 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
     setMessages((prev) => [...d.messages, ...prev]);
     setHasOlder((d.messages[0]?.n ?? 1) > 1);
     requestAnimationFrame(() => { if (el) el.scrollTop = el.scrollHeight - prevHeight; });
+  };
+
+  // Reaccionar: se ve al instante y se confirma con lo que devuelve el servidor.
+  const react = async (n, emoji) => {
+    const me = state.me.email;
+    setReactions((prev) => {
+      const cur = { ...(prev[n] ?? {}) };
+      const who = new Set(cur[emoji] ?? []);
+      if (who.has(me)) who.delete(me); else who.add(me);
+      if (who.size) cur[emoji] = [...who]; else delete cur[emoji];
+      return { ...prev, [n]: cur };
+    });
+    try {
+      const d = await api(`/${activeId}`, { method: 'POST', body: JSON.stringify({ react: { n, emoji } }) });
+      setReactions((prev) => ({ ...prev, [n]: d.reactions }));
+      rvRef.current = d.rv ?? rvRef.current;
+    } catch (e) { setErr(e.message); }
   };
 
   const send = async ({ text, refs }) => {
@@ -489,12 +556,14 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
                         {newDay && <div className="knx-tc-day"><span>{fmtDay(m.at)}</span></div>}
                         <div className={`knx-tc-row${mine ? ' knx-tc-row--mine' : ''}${grouped ? ' knx-tc-row--grouped' : ''}${m.mentions?.includes(state.me.email) ? ' knx-tc-row--mentioned' : ''}`}>
                           {!mine && <span className="knx-tc-av">{!grouped && <PersonAvatar email={m.by.email} name={m.by.name} size={28} />}</span>}
-                          <div className="knx-tc-bubble">
+                          <div className="knx-tc-bubble" tabIndex={0}>
                             {!grouped && <div className="knx-tc-meta">{!mine && <b>{m.by.name}</b>}<small>{fmtTime(m.at)}</small></div>}
                             <MessageText msg={m} members={active.members} me={state.me} items={items} basePath={basePath} tenant={tenant} />
                             {mine && <span className={`knx-tc-check${allSeen ? ' knx-tc-check--seen' : ''}`} title={allSeen ? 'Visto' : 'Enviado'} aria-label={allSeen ? 'Visto' : 'Enviado'}>{allSeen ? '✓✓' : '✓'}</span>}
+                            <ReactBar mine={mine} onReact={(e) => react(m.n, e)} />
                           </div>
                         </div>
+                        <Reactions list={reactions[m.n]} me={state.me} members={active.members} mine={mine} onReact={(e) => react(m.n, e)} />
                         {isMyLast && (
                           <div className="knx-tc-seen">
                             {allSeen && others.length > 1 ? 'Visto por todos' : seenBy.length ? `Visto por ${seenBy.map((x) => x.name.split(' ')[0]).join(', ')}` : 'Enviado'}

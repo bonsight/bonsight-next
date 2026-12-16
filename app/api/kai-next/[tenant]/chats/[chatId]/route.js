@@ -1,6 +1,6 @@
 import { tokenAuth, teamRoster, notifyAdded, notifyMentions } from '../_shared';
 import { after } from 'next/server';
-import { getChat, isMember, readMessages, readSince, readOlder, markRead, getSeen, postMessage, updateChat, KAI_MEMBER } from '@/lib/kaiNext/teamChat';
+import { getChat, isMember, readMessages, readSince, readOlder, markRead, getSeen, postMessage, updateChat, KAI_MEMBER, getReactions, getReactionsVersion, toggleReaction } from '@/lib/kaiNext/teamChat';
 import { shouldKaiReply, runKaiReply } from '@/lib/kaiNext/kaiInChat';
 
 // Kai responde en segundo plano (after): puede tardar varias consultas.
@@ -21,20 +21,25 @@ export async function GET(req, { params }) {
 
   if (sp.has('after')) {
     const wantSeen = sp.get('seen') === '1';
-    const messages = await readSince(tenant, chatId, Number(sp.get('after')));
-    if (!messages.length && !wantSeen) return Response.json({ messages: [] });
+    // &rv=n: versión de reacciones que ya tiene el cliente; si cambió, se mandan de nuevo.
+    const knownRv = Number(sp.get('rv')) || 0;
+    const [messages, rv] = await Promise.all([readSince(tenant, chatId, Number(sp.get('after'))), getReactionsVersion(tenant, chatId)]);
+    const reactionsChanged = rv !== knownRv;
+    if (!messages.length && !wantSeen && !reactionsChanged) return Response.json({ messages: [] });
     const chat = await getChat(tenant, chatId);
     if (!isMember(chat, auth.email)) return notFound();
     if (messages.length) await markRead(tenant, chatId, auth.email, messages[messages.length - 1].n);
     const seen = wantSeen ? await getSeen(tenant, chatId) : undefined;
-    return Response.json({ messages, ...(messages.length ? { chat } : {}), ...(seen ? { seen } : {}) });
+    const reactions = reactionsChanged ? await getReactions(tenant, chatId) : undefined;
+    return Response.json({ messages, ...(messages.length ? { chat } : {}), ...(seen ? { seen } : {}), ...(reactions ?? {}) });
   }
   const chat = await getChat(tenant, chatId);
   if (!isMember(chat, auth.email)) return notFound();
   if (Number.isFinite(before) && before > 0) return Response.json({ messages: await readOlder(tenant, chatId, before) });
   const messages = await readMessages(tenant, chatId, { limit: 150 });
   await markRead(tenant, chatId, auth.email, messages[messages.length - 1]?.n ?? 0);
-  return Response.json({ messages, chat, seen: await getSeen(tenant, chatId) });
+  const [seen, reactions] = await Promise.all([getSeen(tenant, chatId), getReactions(tenant, chatId)]);
+  return Response.json({ messages, chat, seen, ...reactions });
 }
 
 // Enviar un mensaje.
@@ -46,6 +51,14 @@ export async function POST(req, { params }) {
   if (!isMember(chat, auth.email)) return notFound();
   const body = await req.json().catch(() => ({}));
   const me = chat.members.find((m) => m.email === auth.email);
+  // Reaccionar a un mensaje: { react: { n, emoji } } pone o saca la reacción.
+  if (body.react) {
+    try {
+      return Response.json(await toggleReaction(tenant, chatId, body.react.n, body.react.emoji, auth.email));
+    } catch (err) {
+      return Response.json({ error: err.message }, { status: 400 });
+    }
+  }
   try {
     const { message, chat: saved } = await postMessage(tenant, chatId, { by: me, text: body.text, refs: body.refs });
     notifyMentions(tenant, saved, message);
