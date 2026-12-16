@@ -1,0 +1,522 @@
+'use client';
+
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import KaiNextSidebar, { chatTokenStorageKey } from './KaiNextSidebar';
+import { Avatar } from './KaiNextMeetings';
+import { PriorityLinkChip, usePriorityLinkItems } from './KaiNextPriorityLink';
+
+// Mensajes entre personas del equipo (lib/kaiNext/teamChat.js): conversaciones con una o más
+// personas, menciones con @ (avisan por la bandeja de Kai y por correo) y referencias con # a
+// proyectos, pruebas o tareas (se ven como chips con su estado al día).
+//
+// Refresco: con la conversación abierta, cada 3 s se piden solo los mensajes nuevos (?after=n) con
+// el pase firmado; la lista de conversaciones, cada 30 s. Nada con la pestaña oculta.
+
+const POLL_MS = 3000;
+const LIST_MS = 30000;
+const TYPE_LABEL = { proyecto: 'Proyecto', prueba: 'Prueba', tarea: 'Tarea' };
+
+const chatName = (chat, me) => chat.title || chat.members.filter((m) => m.email !== me?.email).map((m) => m.name.split(' ')[0]).join(', ') || 'Solo tú';
+const fmtTime = (iso) => new Date(iso).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' });
+function fmtDay(iso) {
+  const d = new Date(iso);
+  const today = new Date();
+  const y = new Date(today); y.setDate(today.getDate() - 1);
+  if (d.toDateString() === today.toDateString()) return 'Hoy';
+  if (d.toDateString() === y.toDateString()) return 'Ayer';
+  const s = d.toLocaleDateString('es', { weekday: 'long', day: 'numeric', month: 'long' });
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function fmtListTime(iso) {
+  if (!iso) return '';
+  const d = new Date(iso);
+  return d.toDateString() === new Date().toDateString() ? fmtTime(iso) : d.toLocaleDateString('es', { day: 'numeric', month: 'short' });
+}
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+// ── Mensaje: texto con @{email} y #{i} ─────────────────────────────────────────────────────────
+function MessageText({ msg, members, me, items, basePath, tenant }) {
+  const names = useMemo(() => new Map(members.map((m) => [m.email, m.name])), [members]);
+  const parts = String(msg.text).split(/(@\{[^}]+\}|#\{\d+\})/g);
+  return (
+    <p className="knx-msg-text">
+      {parts.map((part, i) => {
+        const mention = part.match(/^@\{([^}]+)\}$/);
+        if (mention) {
+          const email = mention[1].toLowerCase();
+          return <span key={i} className={`knx-msg-mention${email === me?.email ? ' knx-msg-mention--me' : ''}`}>@{(names.get(email) || email).split(' ')[0]}</span>;
+        }
+        const ref = part.match(/^#\{(\d+)\}$/);
+        if (ref) {
+          const r = msg.refs?.[Number(ref[1])];
+          return r ? <PriorityLinkChip key={i} link={r} items={items} basePath={basePath} tenant={tenant} /> : null;
+        }
+        return <span key={i}>{part}</span>;
+      })}
+    </p>
+  );
+}
+
+// ── Elegir personas (nueva conversación y sumar personas) ──────────────────────────────────────
+function PeoplePicker({ roster, exclude = [], selected, onToggle }) {
+  const [q, setQ] = useState('');
+  const skip = new Set(exclude);
+  const list = roster.filter((p) => !skip.has(p.email) && (!q.trim() || `${p.name} ${p.email}`.toLowerCase().includes(q.trim().toLowerCase())));
+  return (
+    <div className="knx-msg-picker">
+      <input type="search" placeholder="Buscar persona" value={q} onChange={(e) => setQ(e.target.value)} aria-label="Buscar persona" autoFocus />
+      <ul>
+        {list.map((p) => (
+          <li key={p.email}>
+            <label>
+              <input type="checkbox" checked={selected.includes(p.email)} onChange={() => onToggle(p.email)} />
+              <Avatar name={p.name} size={24} />
+              <span>{p.name}<small>{p.email}</small></span>
+            </label>
+          </li>
+        ))}
+        {!list.length && <li className="knx-msg-picker-empty">Nadie coincide.</li>}
+      </ul>
+    </div>
+  );
+}
+
+function Modal({ title, children, onClose }) {
+  useEffect(() => {
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  return (
+    <div className="knx-meetings-modal-backdrop" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
+      <div className="knx-msg-modal" role="dialog" aria-modal="true" aria-label={title}>
+        <div className="knx-msg-modal-h"><b>{title}</b><button type="button" className="knx-side-panel-close" onClick={onClose} aria-label="Cerrar">×</button></div>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+// ── Editor: @ menciona a alguien de la conversación, # referencia un proyecto, prueba o tarea ──
+function Composer({ chat, me, items, loadItems, onSend, disabled }) {
+  const [text, setText] = useState('');
+  const [mentions, setMentions] = useState([]); // [{ email, name }]
+  const [refs, setRefs] = useState([]); // [{ type, id, projectId, label, projectName }]
+  const [suggest, setSuggest] = useState(null); // { kind: '@'|'#', query, start }
+  const [sel, setSel] = useState(0);
+  const [sending, setSending] = useState(false);
+  const ref = useRef(null);
+
+  const others = chat.members.filter((m) => m.email !== me.email);
+  const options = useMemo(() => {
+    if (!suggest) return [];
+    const q = suggest.query.toLowerCase();
+    if (suggest.kind === '@') return others.filter((m) => m.name.toLowerCase().includes(q)).slice(0, 8).map((m) => ({ key: m.email, label: m.name, sub: null, value: m }));
+    return (items ?? []).filter((it) => `${it.label} ${it.projectName ?? ''}`.toLowerCase().includes(q)).slice(0, 8)
+      .map((it) => ({ key: `${it.type}:${it.id}`, label: it.label, sub: `${TYPE_LABEL[it.type]}${it.projectName ? ` · ${it.projectName}` : ''} · ${it.status}`, value: it }));
+  }, [suggest, others, items]);
+
+  const detect = (value, caret) => {
+    const before = value.slice(0, caret);
+    const m = before.match(/(^|\s)([@#])([^\s@#]{0,40})$/u);
+    if (!m) { setSuggest(null); return; }
+    if (m[2] === '#') loadItems();
+    setSuggest({ kind: m[2], query: m[3], start: caret - m[3].length - 1 });
+    setSel(0);
+  };
+
+  const pick = (opt) => {
+    const el = ref.current;
+    const caret = el.selectionStart;
+    const label = suggest.kind === '@' ? opt.value.name.split(' ')[0] : opt.value.label;
+    const insert = `${suggest.kind}${label} `;
+    const next = text.slice(0, suggest.start) + insert + text.slice(caret);
+    setText(next);
+    if (suggest.kind === '@') setMentions((prev) => (prev.some((x) => x.email === opt.value.email) ? prev : [...prev, opt.value]));
+    else setRefs((prev) => (prev.some((x) => x.type === opt.value.type && x.id === opt.value.id) ? prev : [...prev, opt.value]));
+    setSuggest(null);
+    requestAnimationFrame(() => { el.focus(); const pos = suggest.start + insert.length; el.setSelectionRange(pos, pos); });
+  };
+
+  // "@Rafa" → "@{rafa@…}", "#Nombre de tarea" → "#{0}". Solo lo que sigue en el texto.
+  const build = () => {
+    let out = text.trim();
+    for (const m of mentions) out = out.replace(new RegExp(`@${escapeRe(m.name.split(' ')[0])}(?![\\p{L}\\p{N}])`, 'gu'), `@{${m.email}}`);
+    const used = [];
+    for (const r of refs) {
+      const re = new RegExp(`#${escapeRe(r.label)}`, 'g');
+      if (!re.test(out)) continue;
+      const i = used.length;
+      used.push({ type: r.type, id: r.id, projectId: r.projectId, label: r.label, projectName: r.projectName ?? null });
+      out = out.replace(new RegExp(`#${escapeRe(r.label)}`, 'g'), `#{${i}}`);
+    }
+    return { text: out, refs: used };
+  };
+
+  const send = async () => {
+    if (!text.trim() || sending || disabled) return;
+    setSending(true);
+    const ok = await onSend(build());
+    setSending(false);
+    if (ok) { setText(''); setMentions([]); setRefs([]); setSuggest(null); }
+  };
+
+  const onKeyDown = (e) => {
+    if (suggest && options.length) {
+      if (e.key === 'ArrowDown') { e.preventDefault(); setSel((s) => (s + 1) % options.length); return; }
+      if (e.key === 'ArrowUp') { e.preventDefault(); setSel((s) => (s - 1 + options.length) % options.length); return; }
+      if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); pick(options[sel]); return; }
+      if (e.key === 'Escape') { setSuggest(null); return; }
+    }
+    if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); }
+  };
+
+  return (
+    <div className="knx-msg-composer">
+      {suggest && (
+        <div className="knx-msg-suggest" role="listbox" aria-label={suggest.kind === '@' ? 'Mencionar a' : 'Referenciar'}>
+          <div className="knx-msg-suggest-h">{suggest.kind === '@' ? 'Mencionar a' : 'Proyecto, prueba o tarea'}</div>
+          {suggest.kind === '#' && !items && <div className="knx-msg-suggest-empty">Cargando…</div>}
+          {options.map((o, i) => (
+            <button key={o.key} type="button" role="option" aria-selected={i === sel} className={`knx-msg-suggest-opt${i === sel ? ' knx-msg-suggest-opt--on' : ''}`} onMouseDown={(e) => { e.preventDefault(); pick(o); }}>
+              <span>{o.label}</span>{o.sub && <small>{o.sub}</small>}
+            </button>
+          ))}
+          {(suggest.kind === '@' || items) && !options.length && <div className="knx-msg-suggest-empty">{suggest.kind === '@' ? 'Nadie de esta conversación coincide.' : 'Nada coincide.'}</div>}
+        </div>
+      )}
+      <textarea
+        ref={ref}
+        rows={1}
+        value={text}
+        placeholder="Escribe un mensaje · @ para mencionar · # para un proyecto o tarea"
+        onChange={(e) => { setText(e.target.value); detect(e.target.value, e.target.selectionStart); }}
+        onKeyDown={onKeyDown}
+        onClick={(e) => detect(e.target.value, e.target.selectionStart)}
+        onBlur={() => setTimeout(() => setSuggest(null), 150)}
+        aria-label="Mensaje"
+        disabled={disabled}
+      />
+      <button type="button" className="knx-new-chat knx-msg-send" onClick={send} disabled={!text.trim() || sending || disabled}>{sending ? 'Enviando…' : 'Enviar'}</button>
+    </div>
+  );
+}
+
+export default function KaiNextMensajes({ tenant, tenantName, basePath, userName, userHandle, isTeamUser }) {
+  const [loggingOut, setLoggingOut] = useState(false);
+  const [aiChats, setAiChats] = useState([]);
+  const [state, setState] = useState(null); // { me, roster, token }
+  const [chats, setChats] = useState(null);
+  const [activeId, setActiveId] = useState(null);
+  const [messages, setMessages] = useState([]);
+  const [loadingChat, setLoadingChat] = useState(false);
+  const [hasOlder, setHasOlder] = useState(false);
+  const [err, setErr] = useState(null);
+  const [newOpen, setNewOpen] = useState(false);
+  const [peopleOpen, setPeopleOpen] = useState(false);
+  const [needItems, setNeedItems] = useState(false);
+  const items = usePriorityLinkItems(tenant, needItems);
+  const tokenRef = useRef(null);
+  const lastNRef = useRef(0);
+  const listRef = useRef(null);
+  const stickRef = useRef(true);
+
+  const active = chats?.find((c) => c.id === activeId) ?? null;
+
+  // ── Carga inicial: sesión completa una vez → pase firmado ────────────────────────────────────
+  const bootstrap = useCallback(async () => {
+    const res = await fetch(`/api/kai-next/${tenant}/chats`);
+    const d = await res.json().catch(() => ({}));
+    if (!res.ok) { setErr(d.error || 'No se pudo abrir Mensajes.'); return null; }
+    tokenRef.current = d.token;
+    try { localStorage.setItem(chatTokenStorageKey(tenant), d.token); } catch { /* nada */ }
+    setState({ me: d.me, roster: d.roster });
+    setChats(d.chats);
+    return d;
+  }, [tenant]);
+
+  useEffect(() => {
+    fetch(`/api/kai-next/${tenant}`).then((r) => r.json()).then((d) => setAiChats(d.conversations ?? [])).catch(() => null);
+    bootstrap().then((d) => {
+      if (!d) return;
+      let c = null;
+      try { c = new URLSearchParams(window.location.search).get('c'); } catch { /* nada */ }
+      if (c && d.chats.some((x) => x.id === c)) setActiveId(c);
+      else if (d.chats.length && window.matchMedia('(min-width: 900px)').matches) setActiveId(d.chats[0].id);
+    });
+  }, [tenant, bootstrap]);
+
+  // Llamadas con el pase; si venció, se renueva una vez.
+  const api = useCallback(async (path, opts = {}) => {
+    const call = () => fetch(`/api/kai-next/${tenant}/chats${path}`, {
+      ...opts,
+      headers: { ...(opts.body ? { 'Content-Type': 'application/json' } : {}), 'x-chat-token': tokenRef.current || '' },
+    });
+    let res = await call();
+    if (res.status === 401) { await bootstrap(); res = await call(); }
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(data.error || 'No se pudo.');
+    return data;
+  }, [tenant, bootstrap]);
+
+  const scrollToEnd = () => requestAnimationFrame(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; });
+  const mergeMessages = (incoming) => {
+    if (!incoming?.length) return;
+    setMessages((prev) => {
+      const seen = new Set(prev.map((m) => m.n));
+      const next = [...prev, ...incoming.filter((m) => !seen.has(m.n))].sort((a, b) => a.n - b.n);
+      lastNRef.current = next.length ? next[next.length - 1].n : 0;
+      return next;
+    });
+    if (stickRef.current) scrollToEnd();
+  };
+
+  // ── Abrir una conversación ───────────────────────────────────────────────────────────────────
+  useEffect(() => {
+    if (!activeId || !state) return;
+    let cancelled = false;
+    setLoadingChat(true); setMessages([]); lastNRef.current = 0; stickRef.current = true;
+    try { const u = new URL(window.location.href); u.searchParams.set('c', activeId); window.history.replaceState(null, '', u); } catch { /* nada */ }
+    api(`/${activeId}`).then((d) => {
+      if (cancelled) return;
+      setMessages(d.messages);
+      lastNRef.current = d.messages.length ? d.messages[d.messages.length - 1].n : 0;
+      setHasOlder((d.messages[0]?.n ?? 1) > 1);
+      setChats((prev) => prev?.map((c) => (c.id === activeId ? { ...d.chat, unread: 0 } : c)));
+      if (d.messages.some((m) => m.refs?.length)) setNeedItems(true);
+      scrollToEnd();
+    }).catch((e) => { if (!cancelled) setErr(e.message); }).finally(() => { if (!cancelled) setLoadingChat(false); });
+    return () => { cancelled = true; };
+  }, [activeId, state, api]);
+
+  // ── Refresco: mensajes nuevos de la abierta (3 s) y lista (30 s) ─────────────────────────────
+  useEffect(() => {
+    if (!activeId || !state) return undefined;
+    const id = setInterval(async () => {
+      if (document.hidden || !lastNRef.current && loadingChat) return;
+      try {
+        const d = await api(`/${activeId}?after=${lastNRef.current || 0}`);
+        if (d.messages?.length) {
+          mergeMessages(d.messages);
+          if (d.messages.some((m) => m.refs?.length)) setNeedItems(true);
+          if (d.chat) setChats((prev) => prev?.map((c) => (c.id === activeId ? { ...d.chat, unread: 0 } : c)));
+        }
+      } catch { /* se reintenta */ }
+    }, POLL_MS);
+    return () => clearInterval(id);
+  }, [activeId, state, api, loadingChat]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!state) return undefined;
+    const id = setInterval(async () => {
+      if (document.hidden) return;
+      try {
+        const d = await api('');
+        setChats(d.chats.map((c) => (c.id === activeId ? { ...c, unread: 0 } : c)));
+      } catch { /* se reintenta */ }
+    }, LIST_MS);
+    return () => clearInterval(id);
+  }, [state, api, activeId]);
+
+  const loadOlder = async () => {
+    const first = messages[0]?.n;
+    if (!first || first <= 1) return;
+    const el = listRef.current;
+    const prevHeight = el?.scrollHeight ?? 0;
+    const d = await api(`/${activeId}?before=${first}`).catch(() => null);
+    if (!d) return;
+    setMessages((prev) => [...d.messages, ...prev]);
+    setHasOlder((d.messages[0]?.n ?? 1) > 1);
+    requestAnimationFrame(() => { if (el) el.scrollTop = el.scrollHeight - prevHeight; });
+  };
+
+  const send = async ({ text, refs }) => {
+    try {
+      const d = await api(`/${activeId}`, { method: 'POST', body: JSON.stringify({ text, refs }) });
+      stickRef.current = true;
+      mergeMessages([d.message]);
+      if (refs.length) setNeedItems(true);
+      setChats((prev) => prev?.map((c) => (c.id === activeId ? { ...c, lastAt: d.message.at, lastBy: state.me.name, lastPreview: text.replace(/@\{([^}]+)\}/g, '@').replace(/#\{\d+\}/g, '#').slice(0, 140) } : c))
+        .sort((a, b) => String(b.lastAt).localeCompare(String(a.lastAt))));
+      return true;
+    } catch (e) {
+      setErr(e.message);
+      return false;
+    }
+  };
+
+  const handleLogout = async () => {
+    if (loggingOut) return;
+    setLoggingOut(true);
+    try {
+      if (isTeamUser) await fetch('/api/team/logout', { method: 'POST' });
+      else await fetch(`/api/kai/${tenant}/tenant-users/me`, { method: 'DELETE' });
+    } finally {
+      window.location.href = `${basePath}/${tenant}`;
+    }
+  };
+  const handleDeleteChat = async (id) => {
+    await fetch(`/api/kai-next/${tenant}?conversationId=${id}`, { method: 'DELETE' });
+    setAiChats((prev) => prev.filter((c) => c.id !== id));
+  };
+
+  return (
+    <div className="knx-shell">
+      <KaiNextSidebar
+        tenant={tenant} tenantName={tenantName} userName={userName} userHandle={userHandle}
+        isTeamUser={isTeamUser} basePath={basePath} chats={aiChats}
+        onDeleteChat={handleDeleteChat} onLogout={handleLogout} loggingOut={loggingOut} active="mensajes"
+      />
+      <main className="knx-main">
+        <div className={`knx-msg${activeId ? ' knx-msg--open' : ''}`}>
+          <aside className="knx-msg-list" aria-label="Conversaciones">
+            <div className="knx-msg-list-h">
+              <h1>Mensajes</h1>
+              <button type="button" className="knx-new-chat" onClick={() => setNewOpen(true)} disabled={!state}>+ Nueva</button>
+            </div>
+            {chats === null && !err && <p className="knx-msg-empty">Cargando…</p>}
+            {chats?.length === 0 && <p className="knx-msg-empty">Todavía no tienes conversaciones. Crea una con una o más personas del equipo.</p>}
+            <ul>
+              {chats?.map((c) => (
+                <li key={c.id}>
+                  <button type="button" className={`knx-msg-item${c.id === activeId ? ' knx-msg-item--on' : ''}${c.unread ? ' knx-msg-item--unread' : ''}`} onClick={() => setActiveId(c.id)}>
+                    <Avatar name={chatName(c, state?.me)} size={32} />
+                    <span className="knx-msg-item-main">
+                      <span className="knx-msg-item-top"><b>{chatName(c, state?.me)}</b><small>{fmtListTime(c.lastAt)}</small></span>
+                      <span className="knx-msg-item-prev">{c.lastPreview ? `${c.lastBy ? `${c.lastBy.split(' ')[0]}: ` : ''}${c.lastPreview}` : 'Sin mensajes todavía'}</span>
+                    </span>
+                    {c.unread > 0 && <span className="knx-nav-count">{c.unread}</span>}
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </aside>
+
+          <section className="knx-msg-pane" aria-label="Conversación">
+            {!active && <div className="knx-msg-placeholder"><p>{chats?.length ? 'Elige una conversación.' : 'Las conversaciones con tu equipo aparecen aquí.'}</p></div>}
+            {active && state && (
+              <>
+                <header className="knx-msg-pane-h">
+                  <button type="button" className="knx-msg-back" onClick={() => setActiveId(null)} aria-label="Volver a la lista">←</button>
+                  <div className="knx-msg-pane-title">
+                    <b>{chatName(active, state.me)}</b>
+                    <small>{active.members.map((m) => (m.email === state.me.email ? 'Tú' : m.name.split(' ')[0])).join(', ')}</small>
+                  </div>
+                  <button type="button" className="knx-canvas-mini" onClick={() => setPeopleOpen(true)}>Personas ({active.members.length})</button>
+                </header>
+                <div className="knx-msg-messages" ref={listRef} onScroll={(e) => { const el = e.currentTarget; stickRef.current = el.scrollHeight - el.scrollTop - el.clientHeight < 80; }}>
+                  {hasOlder && <button type="button" className="knx-canvas-mini knx-msg-older" onClick={loadOlder}>Ver mensajes anteriores</button>}
+                  {loadingChat && <p className="knx-msg-empty">Cargando…</p>}
+                  {!loadingChat && !messages.length && <p className="knx-msg-empty">Escribe el primer mensaje. Usa @ para mencionar a alguien y # para referenciar un proyecto o una tarea.</p>}
+                  {messages.map((m, i) => {
+                    const prev = messages[i - 1];
+                    const newDay = !prev || new Date(prev.at).toDateString() !== new Date(m.at).toDateString();
+                    const grouped = !newDay && prev && prev.by.email === m.by.email && new Date(m.at) - new Date(prev.at) < 5 * 60000;
+                    const mine = m.by.email === state.me.email;
+                    return (
+                      <div key={m.n}>
+                        {newDay && <div className="knx-msg-day"><span>{fmtDay(m.at)}</span></div>}
+                        <div className={`knx-msg-row${mine ? ' knx-msg-row--mine' : ''}${grouped ? ' knx-msg-row--grouped' : ''}${m.mentions?.includes(state.me.email) ? ' knx-msg-row--mentioned' : ''}`}>
+                          {!mine && <span className="knx-msg-av">{!grouped && <Avatar name={m.by.name} size={28} />}</span>}
+                          <div className="knx-msg-bubble">
+                            {!grouped && <div className="knx-msg-meta">{!mine && <b>{m.by.name}</b>}<small>{fmtTime(m.at)}</small></div>}
+                            <MessageText msg={m} members={active.members} me={state.me} items={items} basePath={basePath} tenant={tenant} />
+                          </div>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <Composer chat={active} me={state.me} items={items} loadItems={() => setNeedItems(true)} onSend={send} />
+              </>
+            )}
+            {err && <p className="knx-canvas-error knx-msg-err" role="alert">{err} <button type="button" className="knx-canvas-mini" onClick={() => setErr(null)}>Cerrar</button></p>}
+          </section>
+        </div>
+      </main>
+
+      {newOpen && state && (
+        <NewChatModal
+          roster={state.roster} me={state.me}
+          onClose={() => setNewOpen(false)}
+          onCreate={async ({ memberEmails, title }) => {
+            const res = await fetch(`/api/kai-next/${tenant}/chats`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ memberEmails, title }) });
+            const d = await res.json().catch(() => ({}));
+            if (!res.ok) throw new Error(d.error || 'No se pudo crear.');
+            setChats((prev) => [d.chat, ...(prev ?? [])]);
+            setActiveId(d.chat.id);
+            setNewOpen(false);
+          }}
+        />
+      )}
+      {peopleOpen && active && state && (
+        <PeopleModal
+          chat={active} roster={state.roster} me={state.me}
+          onClose={() => setPeopleOpen(false)}
+          onSave={async (body) => {
+            const d = await api(`/${active.id}`, { method: 'PATCH', body: JSON.stringify(body) });
+            if (body.removeEmails?.includes(state.me.email)) {
+              setChats((prev) => prev.filter((c) => c.id !== active.id));
+              setActiveId(null);
+            } else {
+              setChats((prev) => prev.map((c) => (c.id === active.id ? { ...d.chat, unread: 0 } : c)));
+            }
+            setPeopleOpen(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+function NewChatModal({ roster, me, onClose, onCreate }) {
+  const [selected, setSelected] = useState([]);
+  const [title, setTitle] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const toggle = (email) => setSelected((prev) => (prev.includes(email) ? prev.filter((e) => e !== email) : [...prev, email]));
+  return (
+    <Modal title="Nueva conversación" onClose={onClose}>
+      <PeoplePicker roster={roster} exclude={[me.email]} selected={selected} onToggle={toggle} />
+      {selected.length > 1 && (
+        <input className="knx-msg-title-input" type="text" placeholder="Nombre de la conversación (opcional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} aria-label="Nombre de la conversación" />
+      )}
+      {err && <p className="knx-canvas-error">{err}</p>}
+      <div className="knx-msg-modal-actions">
+        <button type="button" className="knx-canvas-mini" onClick={onClose}>Cancelar</button>
+        <button type="button" className="knx-new-chat" disabled={!selected.length || busy} onClick={async () => {
+          setBusy(true); setErr(null);
+          try { await onCreate({ memberEmails: selected, title }); } catch (e) { setErr(e.message); setBusy(false); }
+        }}>{busy ? 'Creando…' : selected.length ? `Crear con ${selected.length} persona${selected.length === 1 ? '' : 's'}` : 'Elige personas'}</button>
+      </div>
+    </Modal>
+  );
+}
+
+function PeopleModal({ chat, roster, me, onClose, onSave }) {
+  const [adding, setAdding] = useState([]);
+  const [title, setTitle] = useState(chat.title || '');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(null);
+  const run = async (body) => {
+    setBusy(true); setErr(null);
+    try { await onSave(body); } catch (e) { setErr(e.message); setBusy(false); }
+  };
+  return (
+    <Modal title="Personas de la conversación" onClose={onClose}>
+      <input className="knx-msg-title-input" type="text" placeholder="Nombre de la conversación (opcional)" value={title} onChange={(e) => setTitle(e.target.value)} maxLength={120} aria-label="Nombre de la conversación" />
+      <ul className="knx-msg-members">
+        {chat.members.map((m) => (
+          <li key={m.email}><Avatar name={m.name} size={24} /><span>{m.name}{m.email === me.email ? ' (tú)' : ''}</span></li>
+        ))}
+      </ul>
+      <p className="knx-msg-sub">Sumar personas del equipo</p>
+      <PeoplePicker roster={roster} exclude={chat.members.map((m) => m.email)} selected={adding} onToggle={(email) => setAdding((prev) => (prev.includes(email) ? prev.filter((e) => e !== email) : [...prev, email]))} />
+      {err && <p className="knx-canvas-error">{err}</p>}
+      <div className="knx-msg-modal-actions">
+        <button type="button" className="knx-canvas-mini knx-msg-leave" disabled={busy} onClick={() => run({ removeEmails: [me.email] })}>Salir de la conversación</button>
+        <button type="button" className="knx-new-chat" disabled={busy || (!adding.length && title === (chat.title || ''))} onClick={() => run({ addEmails: adding, title })}>{busy ? 'Guardando…' : 'Guardar'}</button>
+      </div>
+    </Modal>
+  );
+}

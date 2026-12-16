@@ -23,6 +23,34 @@ function groupChatsByDate(chats) {
   return Object.entries(groups).filter(([, items]) => items.length > 0);
 }
 
+// Mensajes sin leer (Mensajes entre personas del equipo, lib/kaiNext/teamChat.js). Usa el pase
+// firmado guardado en el navegador: el refresco de cada minuto no lee la sesión (ver
+// chats/unread/route.js). Solo con la pestaña visible.
+export function chatTokenStorageKey(tenant) { return `kaiChatToken:${tenant}`; }
+function useChatUnread(tenant, active) {
+  const [total, setTotal] = useState(0);
+  useEffect(() => {
+    if (active) return undefined; // en la propia pantalla de Mensajes el contador lo lleva ella
+    let stop = false;
+    const tick = async () => {
+      if (document.hidden) return;
+      let token = null;
+      try { token = localStorage.getItem(chatTokenStorageKey(tenant)); } catch { /* sin almacenamiento */ }
+      try {
+        const res = await fetch(`/api/kai-next/${tenant}/chats/unread`, { headers: token ? { 'x-chat-token': token } : {} });
+        const d = await res.json();
+        if (stop) return;
+        setTotal(d.total || 0);
+        if (d.token) { try { localStorage.setItem(chatTokenStorageKey(tenant), d.token); } catch { /* nada */ } }
+      } catch { /* sin red: se reintenta */ }
+    };
+    tick();
+    const id = setInterval(tick, 60000);
+    return () => { stop = true; clearInterval(id); };
+  }, [tenant, active]);
+  return total;
+}
+
 // Compartido entre el chat (KaiNextClientChat) y cualquier otra superficie (Conocimiento,
 // y lo que venga después) — mismo sidebar, mismo historial, solo cambia qué link del nav
 // está activo y qué pasa al tocar "Nuevo chat"/un chat de la lista.
@@ -32,6 +60,7 @@ export default function KaiNextSidebar({
   active = 'chat',
 }) {
   const navLinkClass = (id) => `knx-nav-link${active === id ? ' knx-nav-link--active' : ''}`;
+  const chatUnread = useChatUnread(tenant, active === 'mensajes');
   const searchParams = useSearchParams();
   const activeProjectId = searchParams.get('p');
 
@@ -183,6 +212,11 @@ export default function KaiNextSidebar({
             Activities
           </a>
         )}
+        <a className={navLinkClass('mensajes')} href={`${basePath}/${tenant}/mensajes`}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></svg>
+          Mensajes
+          {chatUnread > 0 && <span className="knx-nav-count" aria-label={`${chatUnread} sin leer`}>{chatUnread > 99 ? '99+' : chatUnread}</span>}
+        </a>
         {/* Reuniones: en todos los tenants (desde 2026-12-01, pedido de Rafa para Sesuveca). */}
         {showSection('reuniones') && (
           <a className={navLinkClass('meetings')} href={`${basePath}/${tenant}/meetings`}>
