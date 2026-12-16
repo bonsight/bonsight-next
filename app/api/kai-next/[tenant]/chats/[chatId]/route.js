@@ -1,9 +1,11 @@
 import { tokenAuth, teamRoster, notifyAdded, notifyMentions } from '../_shared';
-import { getChat, isMember, readMessages, readSince, readOlder, markRead, postMessage, updateChat } from '@/lib/kaiNext/teamChat';
+import { getChat, isMember, readMessages, readSince, readOlder, markRead, getSeen, postMessage, updateChat } from '@/lib/kaiNext/teamChat';
 
 const notFound = () => Response.json({ error: 'Conversación no encontrada.' }, { status: 404 });
 
 // GET ?after=n → mensajes nuevos (el refresco cada pocos segundos: si no hay nada, no lee más).
+//   &seen=1 → además el «visto» de cada persona: el cliente lo pide solo mientras tenga un mensaje
+//   suyo que alguien todavía no vio.
 // GET ?before=n → mensajes anteriores. GET sin nada → los últimos y los datos de la conversación.
 export async function GET(req, { params }) {
   const { tenant, chatId } = await params;
@@ -13,19 +15,21 @@ export async function GET(req, { params }) {
   const before = Number(sp.get('before'));
 
   if (sp.has('after')) {
+    const wantSeen = sp.get('seen') === '1';
     const messages = await readSince(tenant, chatId, Number(sp.get('after')));
-    if (!messages.length) return Response.json({ messages: [] });
+    if (!messages.length && !wantSeen) return Response.json({ messages: [] });
     const chat = await getChat(tenant, chatId);
     if (!isMember(chat, auth.email)) return notFound();
-    await markRead(tenant, chatId, auth.email);
-    return Response.json({ messages, chat });
+    if (messages.length) await markRead(tenant, chatId, auth.email, messages[messages.length - 1].n);
+    const seen = wantSeen ? await getSeen(tenant, chatId) : undefined;
+    return Response.json({ messages, ...(messages.length ? { chat } : {}), ...(seen ? { seen } : {}) });
   }
   const chat = await getChat(tenant, chatId);
   if (!isMember(chat, auth.email)) return notFound();
   if (Number.isFinite(before) && before > 0) return Response.json({ messages: await readOlder(tenant, chatId, before) });
   const messages = await readMessages(tenant, chatId, { limit: 150 });
-  await markRead(tenant, chatId, auth.email);
-  return Response.json({ messages, chat });
+  await markRead(tenant, chatId, auth.email, messages[messages.length - 1]?.n ?? 0);
+  return Response.json({ messages, chat, seen: await getSeen(tenant, chatId) });
 }
 
 // Enviar un mensaje.

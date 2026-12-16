@@ -11834,3 +11834,6 @@ a.knx-grab-chip:hover { text-decoration: underline; }
   .knx-msg-row { max-width: 92%; }
   .knx-msg-pane-h, .knx-msg-messages, .knx-msg-composer { padding-left: 12px; padding-right: 12px; }
 }
+.knx-msg-check { display: block; text-align: right; font-size: 11px; line-height: 1; margin-top: 3px; color: var(--knx-text-muted); letter-spacing: -2px; }
+.knx-msg-check--seen { color: var(--knx-primary); }
+.knx-msg-seen { text-align: right; font-size: 11.5px; color: var(--knx-text-muted); margin: 3px 2px 0 0; }

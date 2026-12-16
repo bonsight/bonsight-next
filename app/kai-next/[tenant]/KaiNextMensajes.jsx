@@ -215,6 +215,11 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
   const [newOpen, setNewOpen] = useState(false);
   const [peopleOpen, setPeopleOpen] = useState(false);
   const [needItems, setNeedItems] = useState(false);
+  const [seen, setSeen] = useState({}); // email → último mensaje que vio (el «visto»)
+  const seenRef = useRef({});
+  const messagesRef = useRef([]);
+  useEffect(() => { seenRef.current = seen; }, [seen]);
+  useEffect(() => { messagesRef.current = messages; }, [messages]);
   const items = usePriorityLinkItems(tenant, needItems);
   const tokenRef = useRef(null);
   const lastNRef = useRef(0);
@@ -222,6 +227,8 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
   const stickRef = useRef(true);
 
   const active = chats?.find((c) => c.id === activeId) ?? null;
+  const chatsRef = useRef(null);
+  useEffect(() => { chatsRef.current = chats; }, [chats]);
 
   // ── Carga inicial: sesión completa una vez → pase firmado ────────────────────────────────────
   const bootstrap = useCallback(async () => {
@@ -260,8 +267,14 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
   }, [tenant, bootstrap]);
 
   const scrollToEnd = () => requestAnimationFrame(() => { const el = listRef.current; if (el) el.scrollTop = el.scrollHeight; });
+  const mergeSeen = (patch) => setSeen((prev) => {
+    const next = { ...prev };
+    for (const [e, n] of Object.entries(patch ?? {})) next[e] = Math.max(next[e] ?? 0, Number(n) || 0);
+    return next;
+  });
   const mergeMessages = (incoming) => {
     if (!incoming?.length) return;
+    mergeSeen(Object.fromEntries(incoming.map((m) => [m.by.email, m.n])));
     setMessages((prev) => {
       const seen = new Set(prev.map((m) => m.n));
       const next = [...prev, ...incoming.filter((m) => !seen.has(m.n))].sort((a, b) => a.n - b.n);
@@ -275,11 +288,16 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
   useEffect(() => {
     if (!activeId || !state) return;
     let cancelled = false;
-    setLoadingChat(true); setMessages([]); lastNRef.current = 0; stickRef.current = true;
+    setLoadingChat(true); setMessages([]); setSeen({}); lastNRef.current = 0; stickRef.current = true;
     try { const u = new URL(window.location.href); u.searchParams.set('c', activeId); window.history.replaceState(null, '', u); } catch { /* nada */ }
     api(`/${activeId}`).then((d) => {
       if (cancelled) return;
       setMessages(d.messages);
+      // Quien escribió después de un mensaje, lo vio: completa el «visto» guardado.
+      const implied = {};
+      for (const m of d.messages) implied[m.by.email] = Math.max(implied[m.by.email] ?? 0, m.n);
+      const base = d.seen ?? {};
+      setSeen(Object.fromEntries([...new Set([...Object.keys(base), ...Object.keys(implied)])].map((e) => [e, Math.max(base[e] ?? 0, implied[e] ?? 0)])));
       lastNRef.current = d.messages.length ? d.messages[d.messages.length - 1].n : 0;
       setHasOlder((d.messages[0]?.n ?? 1) > 1);
       setChats((prev) => prev?.map((c) => (c.id === activeId ? { ...d.chat, unread: 0 } : c)));
@@ -295,7 +313,13 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
     const id = setInterval(async () => {
       if (document.hidden || !lastNRef.current && loadingChat) return;
       try {
-        const d = await api(`/${activeId}?after=${lastNRef.current || 0}`);
+        // El «visto» se pregunta solo mientras haya un mensaje mío que alguien todavía no vio.
+        const me = state.me.email;
+        const myLast = [...messagesRef.current].reverse().find((m) => m.by.email === me)?.n ?? 0;
+        const chat = chatsRef.current?.find((c) => c.id === activeId);
+        const pending = myLast > 0 && (chat?.members ?? []).some((m) => m.email !== me && (seenRef.current[m.email] ?? 0) < myLast);
+        const d = await api(`/${activeId}?after=${lastNRef.current || 0}${pending ? '&seen=1' : ''}`);
+        if (d.seen) mergeSeen(d.seen);
         if (d.messages?.length) {
           mergeMessages(d.messages);
           if (d.messages.some((m) => m.refs?.length)) setNeedItems(true);
@@ -413,6 +437,10 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
                     const newDay = !prev || new Date(prev.at).toDateString() !== new Date(m.at).toDateString();
                     const grouped = !newDay && prev && prev.by.email === m.by.email && new Date(m.at) - new Date(prev.at) < 5 * 60000;
                     const mine = m.by.email === state.me.email;
+                    const others = active.members.filter((x) => x.email !== state.me.email);
+                    const seenBy = mine ? others.filter((x) => (seen[x.email] ?? 0) >= m.n) : [];
+                    const allSeen = mine && others.length > 0 && seenBy.length === others.length;
+                    const isMyLast = mine && !messages.slice(i + 1).some((x) => x.by.email === state.me.email);
                     return (
                       <div key={m.n}>
                         {newDay && <div className="knx-msg-day"><span>{fmtDay(m.at)}</span></div>}
@@ -421,8 +449,14 @@ export default function KaiNextMensajes({ tenant, tenantName, basePath, userName
                           <div className="knx-msg-bubble">
                             {!grouped && <div className="knx-msg-meta">{!mine && <b>{m.by.name}</b>}<small>{fmtTime(m.at)}</small></div>}
                             <MessageText msg={m} members={active.members} me={state.me} items={items} basePath={basePath} tenant={tenant} />
+                            {mine && <span className={`knx-msg-check${allSeen ? ' knx-msg-check--seen' : ''}`} title={allSeen ? 'Visto' : 'Enviado'} aria-label={allSeen ? 'Visto' : 'Enviado'}>{allSeen ? '✓✓' : '✓'}</span>}
                           </div>
                         </div>
+                        {isMyLast && (
+                          <div className="knx-msg-seen">
+                            {allSeen && others.length > 1 ? 'Visto por todos' : seenBy.length ? `Visto por ${seenBy.map((x) => x.name.split(' ')[0]).join(', ')}` : 'Enviado'}
+                          </div>
+                        )}
                       </div>
                     );
                   })}
