@@ -153,7 +153,7 @@ function FeedbackComposer({ onSend, placeholder = 'Escribe tu feedback…', with
 function FeedbackItem({ f, replies, canWrite, canReply = canWrite, onReply, onDismissSuggestion, showTarget }) {
   const [replying, setReplying] = useState(false);
   return (
-    <li className="knx-fb-item">
+    <li className="knx-fb-item" id={`fb-${f.id}`}>
       <span className="knx-fb-av" aria-hidden="true">{initials(f.who)}</span>
       <div className="knx-fb-body">
         <div className="knx-fb-head">
@@ -178,7 +178,7 @@ function FeedbackItem({ f, replies, canWrite, canReply = canWrite, onReply, onDi
         {replies.length > 0 && (
           <ul className="knx-fb-replies">
             {replies.map((r) => (
-              <li key={r.id} className="knx-fb-reply">
+              <li key={r.id} id={`fb-${r.id}`} className="knx-fb-reply">
                 <div className="knx-fb-head"><b>{r.who}</b><time>{fmtDateTime(r.createdAt)}</time></div>
                 {r.text && <p className="knx-fb-text">{r.text}</p>}
                 <AttachmentLinks attachments={r.attachments} />

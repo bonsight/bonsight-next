@@ -713,7 +713,7 @@ function TaskDetailPanel({ task, people, grupos, tipologias, statuses = TASK_STA
           {docErr && <p className="knx-canvas-error">{docErr}</p>}
           <div className="knx-entregables-list">
             {documents.map((d) => (
-              <div key={d.id} className="knx-entregable-row">
+              <div key={d.id} id={`doc-${d.id}`} className="knx-entregable-row">
                 {d.driveUrl ? (
                   <a href={d.driveUrl} target="_blank" rel="noreferrer" className="knx-entregable-link">{d.name}</a>
                 ) : (
@@ -1062,12 +1062,18 @@ function GastoDialog({ partida, onAdd, onClose }) {
 
 const PARTIDAS_PAGE = 11;
 
-function PresupuestoSection({ metrics, alerts, partidas, gastos, canManage, onAddPartida, onDeletePartida, onAddGasto, onDeleteGasto, renderFeedback }) {
+function PresupuestoSection({ metrics, alerts, partidas, gastos, canManage, onAddPartida, onDeletePartida, onAddGasto, onDeleteGasto, renderFeedback, focusGasto = null }) {
   const [q, setQ] = useState('');
   const [showAll, setShowAll] = useState(false);
   const [newOpen, setNewOpen] = useState(false);
   const [gastoFor, setGastoFor] = useState(null);
   const [openId, setOpenId] = useState(null);
+  // Desde un aviso de gasto: se despliega su partida (y todas, por si estaba fuera de la primera página).
+  useEffect(() => {
+    if (!focusGasto?.partidaId) return;
+    setShowAll(true);
+    setOpenId(focusGasto.partidaId);
+  }, [focusGasto]);
   const needle = q.trim().toLowerCase();
   const filtered = partidas.filter((p) => !needle || p.descripcion.toLowerCase().includes(needle) || (p.etapa ?? '').toLowerCase().includes(needle));
   const shown = showAll || needle ? filtered : filtered.slice(0, PARTIDAS_PAGE);
@@ -1140,7 +1146,7 @@ function PresupuestoSection({ metrics, alerts, partidas, gastos, canManage, onAd
                   {open && (
                     <div className="knx-pa-gastos">
                       {!gs.length ? <p className="knx-pa-muted">Sin gastos todavía.</p> : gs.map((g) => (
-                        <div key={g.id} className="knx-pa-gasto">
+                        <div key={g.id} id={`gasto-${g.id}`} className="knx-pa-gasto">
                           <span>{fmtDayShort(g.fecha ?? g.createdAt)}</span>
                           <span>{g.proveedor || g.createdBy}{g.imported ? ' (importado)' : ''}{g.nota ? <small> · {g.nota}</small> : null}</span>
                           <strong>{fmtNum(g.monto)}</strong>
@@ -1185,7 +1191,7 @@ function fileBadge(name = '') {
   return { label: (ext || 'DOC').slice(0, 4).toUpperCase(), cls: 'other' };
 }
 
-function DocumentacionSection({ projectKind, documents, canManage, onUpload, onDelete }) {
+function DocumentacionSection({ projectKind, documents, taskDocuments = [], taskName = () => null, onOpenTask, canManage, onUpload, onDelete }) {
   const categories = getDocCategories(projectKind);
   const [category, setCategory] = useState(categories[categories.length - 1]);
   const [drag, setDrag] = useState(false);
@@ -1262,6 +1268,44 @@ function DocumentacionSection({ projectKind, documents, canManage, onUpload, onD
                         { label: 'Eliminar documento', danger: true, onClick: () => { if (confirm(`¿Eliminar «${d.name}»?`)) onDelete(d.id); } },
                       ]} />
                     )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* Lo subido dentro de una tarea también se ve acá (antes solo en el panel de la tarea, y
+          quien llegaba a Documentación desde un aviso no lo encontraba). Se gestiona en su tarea. */}
+      {taskDocuments.length > 0 && (
+        <div className="knx-pa-wrap" style={{ marginTop: 18 }}>
+          <div className="knx-doc-section-h">
+            <b>Documentos en tareas</b>
+            <span className="knx-pa-muted">Se suben y se quitan desde cada tarea.</span>
+          </div>
+          <div className="knx-doc-table">
+            <div className="knx-doc-row knx-pa-thead">
+              <div>Documento</div><div>Tarea</div><div>Subido por</div><div>Fecha</div><div />
+            </div>
+            {taskDocuments.map((d) => {
+              const b = fileBadge(d.name);
+              const tname = taskName(d.taskId);
+              return (
+                <div key={d.id} id={`doc-${d.id}`} className="knx-doc-row">
+                  <div className="knx-doc-name">
+                    <span className={`knx-doc-badge knx-doc-badge--${b.cls}`} aria-hidden="true">{b.label}</span>
+                    {d.driveUrl ? <a href={d.driveUrl} target="_blank" rel="noreferrer">{d.name}</a> : <span>{d.name}</span>}
+                  </div>
+                  <div>
+                    {tname && onOpenTask
+                      ? <button type="button" className="knx-doc-task-link" onClick={() => onOpenTask(d.taskId, d.id)} title={`Abrir la tarea «${tname}»`}>{tname}</button>
+                      : <span className="knx-pa-muted">{tname ?? 'Tarea eliminada'}</span>}
+                  </div>
+                  <div className="knx-pa-muted">{d.uploadedBy}</div>
+                  <div className="knx-pa-muted">{fmtDayShort(d.createdAt)}</div>
+                  <div className="knx-pa-actions">
+                    {d.driveUrl ? <a className="knx-eq-btn knx-doc-drive" href={d.driveUrl} target="_blank" rel="noreferrer">Ver en Drive ↗</a> : <span className="knx-pa-muted" style={{ fontSize: 12.5 }}>Guardado</span>}
                   </div>
                 </div>
               );
@@ -1714,7 +1758,7 @@ function ProjectHeader({ meta, empresa, empresas, isDirector, busy, blockers, on
   );
 }
 
-function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated, onDeleted, initialTab = null, backLabel = 'Volver a Proyectos' }) {
+function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated, onDeleted, initialTab = null, initialFocus = null, backLabel = 'Volver a Proyectos' }) {
   const empresas = useMyEmpresas(tenant);
   const [detailsError, setDetailsError] = useState(null);
   const [ptab, setPtab] = useState(initialTab);
@@ -1736,6 +1780,9 @@ function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated,
   const [tipologiasModalOpen, setTipologiasModalOpen] = useState(false);
   const [newTaskOpen, setNewTaskOpen] = useState(false);
   const [selectedTaskId, setSelectedTaskId] = useState(null);
+  // Aporte o gasto al que lleva un aviso: Pruebas despliega los aportes anteriores y Partidas la partida.
+  const [focusExecId, setFocusExecId] = useState(null);
+  const [focusGasto, setFocusGasto] = useState(null);
   const [removeTaskTarget, setRemoveTaskTarget] = useState(null);
   const [confirmDeleteProject, setConfirmDeleteProject] = useState(false);
   const [pendingChange, setPendingChange] = useState(null); // { patch, title, message, confirmLabel } a confirmar
@@ -1777,6 +1824,23 @@ function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated,
   // Solo pantalla de "Cargando…" en la carga inicial (sin datos todavía) — load() se vuelve a
   // llamar después de cualquier acción (tildar una tarea, guardar, etc.) y antes blanqueaba toda
   // la página cada vez porque reusaba el mismo `loading` para ambos casos.
+  // Al llegar desde un aviso (?task / ?doc / ?fb / ?report): se aplica una vez, cuando el proyecto ya
+  // cargó, y se limpia de la URL para que recargar no lo vuelva a abrir. Va antes de los return de
+  // carga (orden de los hooks); applyFocus se define más abajo y llega por applyFocusRef.
+  const focusAppliedRef = useRef(false);
+  const applyFocusRef = useRef(null);
+  useEffect(() => {
+    if (focusAppliedRef.current || !data || !applyFocusRef.current) return;
+    if (!initialFocus || !Object.values(initialFocus).some(Boolean)) return;
+    focusAppliedRef.current = true;
+    applyFocusRef.current(initialFocus);
+    try {
+      const u = new URL(window.location.href);
+      ['task', 'doc', 'fb', 'report', 'exec', 'gasto', 'partida'].forEach((k) => u.searchParams.delete(k));
+      window.history.replaceState(null, '', u);
+    } catch { /* nada */ }
+  }, [data]); // eslint-disable-line react-hooks/exhaustive-deps
+
   if (loading && !data) return <p className="knx-knowledge-empty">Cargando…</p>;
   if (error) {
     return (
@@ -1872,7 +1936,7 @@ function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated,
     ...(isCivil && level.isSupervisorLevel ? [{ id: 'partidas', label: 'Partidas', count: partidas.length }] : []),
     ...(meta.projectKind === 'seguimiento' ? [{ id: 'trabajo', label: 'Tareas', count: tasks.filter((t) => t.status !== 'done').length }] : []),
     { id: 'historia', label: 'Historia', count: unseenCount, alert: unseenCount > 0 },
-    ...(level.isSupervisorLevel ? [{ id: 'doc', label: 'Documentación', count: documents.filter((d) => !d.taskId).length }] : []),
+    ...(level.isSupervisorLevel ? [{ id: 'doc', label: 'Documentación', count: documents.length }] : []),
     { id: 'feedback', label: 'Feedback', count: feedback.filter((f) => !f.replyTo).length },
     ...(level.isSupervisorLevel ? [{ id: 'reportes', label: 'Reportes', count: reports.filter((r) => r.status === 'enviado').length, alert: level.isDirectorLevel && reports.some((r) => r.status === 'enviado') }] : []),
   ];
@@ -1883,18 +1947,66 @@ function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated,
   // Clic en un evento de la Historia: lleva a lo que se hizo (mismo criterio que Labs). Lo que es de
   // una tarea (su cambio de estado, un feedback sobre ella o un documento adjunto) abre la tarea;
   // el resto va a su pestaña y, si hay dónde, se desplaza hasta el ítem y lo resalta.
-  const focusOn = (tab, elementId) => {
-    setPtab(tab);
-    if (!elementId) return;
-    setTimeout(() => {
+  // El ítem puede tardar en aparecer (cambio de pestaña, el panel de la tarea que se abre): se
+  // reintenta unos segundos hasta encontrarlo.
+  const flashWhenReady = (elementId) => {
+    let tries = 0;
+    const tick = () => {
       const el = document.getElementById(elementId);
-      if (!el) return;
+      if (!el) { if (tries++ < 25) setTimeout(tick, 120); return; }
       el.scrollIntoView({ behavior: 'smooth', block: 'center' });
       el.classList.add('knx-flash');
-      setTimeout(() => el.classList.remove('knx-flash'), 2000);
-    }, 80);
+      setTimeout(() => el.classList.remove('knx-flash'), 2400);
+    };
+    setTimeout(tick, 80);
   };
+  const focusOn = (tab, elementId) => {
+    setPtab(tab);
+    if (elementId) flashWhenReady(elementId);
+  };
+  const openTask = (taskId, elementId) => {
+    setPtab('trabajo');
+    setSelectedTaskId(taskId);
+    if (elementId) flashWhenReady(elementId);
+  };
+  const taskExists = (id) => !!id && (tasks ?? []).some((t) => t.id === id);
+  // Lleva al elemento puntual: lo usan los avisos (?task / ?doc / ?fb / ?report en la URL) y la Historia.
+  // Lo que es de una tarea abre su panel y resalta ahí el documento o el comentario; el resto va a su
+  // pestaña y se resalta. Devuelve false si no encontró nada a qué llevar.
+  const applyFocus = ({ task, doc, fb, report, exec, gasto, partida } = {}) => {
+    if (exec && projectTabs.some((t) => t.id === 'pruebas')) {
+      setFocusExecId(exec);
+      focusOn('pruebas', `exec-${exec}`);
+      return true;
+    }
+    if (gasto && partida && projectTabs.some((t) => t.id === 'partidas')) {
+      setFocusGasto({ partidaId: partida, gastoId: gasto });
+      focusOn('partidas', `gasto-${gasto}`);
+      return true;
+    }
+    if (fb) {
+      const entry = feedback.find((f) => f.id === fb);
+      const root = entry?.replyTo ? feedback.find((f) => f.id === entry.replyTo) ?? entry : entry;
+      if (root?.targetType === 'tarea' && taskExists(root.targetId)) { openTask(root.targetId, `fb-${fb}`); return true; }
+      focusOn('feedback', entry ? `fb-${fb}` : null);
+      return true;
+    }
+    if (doc) {
+      const d = documents.find((x) => x.id === doc);
+      if (d?.taskId && taskExists(d.taskId)) { openTask(d.taskId, `doc-${doc}`); return true; }
+      if (projectTabs.some((t) => t.id === 'doc')) { focusOn('doc', `doc-${doc}`); return true; }
+    }
+    if (report) { focusOn('reportes', `report-${report}`); return true; }
+    if (taskExists(task)) { openTask(task); return true; }
+    return false;
+  };
+  applyFocusRef.current = applyFocus;
   const goToEvent = (ev) => {
+    if (applyFocus({
+      task: ev.taskId, doc: ev.type === 'documento' ? ev.documentId : null, fb: ev.type === 'feedback' ? ev.feedbackId : null,
+      report: ev.type === 'reporte' ? ev.reportId : null, exec: ev.executionId ?? null,
+      gasto: ev.type === 'gasto' ? ev.gastoId : null, partida: ev.type === 'gasto' ? ev.partidaId : null,
+    })) return;
     const taskId = ev.taskId
       ?? (ev.type === 'feedback' && ev.targetType === 'tarea' ? ev.targetId : null)
       ?? (ev.type === 'documento' ? documents.find((d) => d.id === ev.documentId)?.taskId : null);
@@ -2161,6 +2273,7 @@ function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated,
           canManage={level.isSupervisorLevel && !inactive}
           canWork={!inactive}
           onReload={load}
+          focusTaskId={initialFocus?.task ?? null}
         />
       )}
 
@@ -2520,6 +2633,7 @@ function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated,
           onReload={load}
           renderFeedback={renderFeedback}
           feedbackCtx={{ feedback, canWrite: level.isSupervisorLevel }}
+          focusExecId={focusExecId}
         />
       )}
 
@@ -2535,6 +2649,7 @@ function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated,
           onAddGasto={addGastoRow}
           onDeleteGasto={deleteGastoRow}
           renderFeedback={renderFeedback}
+          focusGasto={focusGasto}
         />
       )}
 
@@ -2542,6 +2657,9 @@ function ProjectDetail({ tenant, projectId, people, personId, onBack, onUpdated,
         <DocumentacionSection
           projectKind={meta.projectKind}
           documents={documents.filter((d) => !d.taskId)}
+          taskDocuments={documents.filter((d) => d.taskId).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)))}
+          taskName={(id) => tasks.find((t) => t.id === id)?.nombre ?? null}
+          onOpenTask={(taskId, docId) => openTask(taskId, `doc-${docId}`)}
           canManage={!inactive}
           onUpload={uploadDocument}
           onDelete={deleteDocument}
@@ -2738,6 +2856,10 @@ export default function KaiNextProjects({
               people={people}
               personId={personId}
               initialTab={searchParams.get('tab')}
+              initialFocus={{
+                task: searchParams.get('task'), doc: searchParams.get('doc'), fb: searchParams.get('fb'), report: searchParams.get('report'),
+                exec: searchParams.get('exec'), gasto: searchParams.get('gasto'), partida: searchParams.get('partida'),
+              }}
               // "← Volver" regresa a donde estaba la persona: si llegó desde Empresas (o el
               // resumen de una empresa), vuelve ahí; si no, a la lista de Proyectos.
               backLabel={backFrom ? (backFrom === 'empresas' ? 'Volver a Empresas' : 'Volver al resumen de la empresa') : 'Volver a Proyectos'}

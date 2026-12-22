@@ -11935,3 +11935,17 @@ a.knx-grab-chip:hover { text-decoration: underline; }
 /* Nada de las reacciones puede ensanchar la página (se desplazaba de costado y cortaba el sidebar). */
 .knx-tc-messages { overflow-x: hidden; }
 .knx-tc-pane { overflow: hidden; }
+/* Documentación: documentos subidos dentro de tareas (KaiNextProjects.jsx) */
+.knx-doc-section-h { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; margin: 0 0 8px; font-size: 14px; }
+.knx-doc-task-link { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; color: var(--knx-deep); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 100%; }
+.knx-doc-task-link:hover { color: var(--knx-primary); }
+/* Avisos en el celular: hoja al frente de todo (antes quedaba montada con el menú de usuario). */
+.knx-av-sheet-scrim { position: fixed; inset: 0; z-index: 69; background: rgba(11, 16, 32, .38); }
+.knx-av.knx-av--sheet { z-index: 70; left: 12px !important; right: 12px; top: max(12px, env(safe-area-inset-top)); bottom: max(12px, env(safe-area-inset-bottom)) !important; width: auto; max-height: none; }
+.knx-av--sheet .knx-av-list { max-height: none; flex: 1; min-height: 0; }
+/* Tarjetas de Empresas: vencidas / Al día + avance y por responder (antes «novedades»). */
+.knx-emps-num { gap: 1px; }
+.knx-emps-num small { font-size: 12px; color: var(--knx-text-muted); white-space: nowrap; margin-top: 2px; }
+.knx-emps-num--late b { color: #B4412F; }
+.knx-emps-num--late > span { color: #B4412F; font-weight: 600; }
+.knx-emps-ok { color: var(--knx-primary); font-size: 15px !important; white-space: nowrap; }

@@ -2053,11 +2053,12 @@ function LaneToggle({ name, iniciativaName, count, doneCount = 0, collapsed, onT
   );
 }
 
-function ProjectBoard({ canManage, canWork, canEditTask = () => canWork, canDeleteTask = () => canManage, tenant, projectId, board, onReload, iniciativas, activeSprint, onOptimisticMove }) {
+function ProjectBoard({ canManage, canWork, canEditTask = () => canWork, canDeleteTask = () => canManage, tenant, projectId, board, onReload, iniciativas, activeSprint, onOptimisticMove, initialTaskId = null }) {
   const [scheduleFor, setScheduleFor] = useState(null); // { taskId, status }
   const [hoursFor, setHoursFor] = useState(null); // { taskId, status }
   const [newTareaOpen, setNewTareaOpen] = useState(false);
-  const [selectedTaskId, setSelectedTaskId] = useState(null);
+  // Desde un aviso (?task=): la tarea se abre sola apenas carga el tablero.
+  const [selectedTaskId, setSelectedTaskId] = useState(initialTaskId);
   const [removeTarget, setRemoveTarget] = useState(null);
   const [justMovedTaskId, setJustMovedTaskId] = useState(null);
   const [collapsedLanes, setCollapsedLanes] = useState(new Set());
@@ -3115,8 +3116,9 @@ const DEV_TABS = [
   { id: 'commits', label: 'Pull requests' },
 ];
 
-export default function KaiNextProjectDesarrollo({ tenant, projectId, iniciativas, canManage, canWork = canManage, onReload }) {
-  const [tab, setTab] = useState('plan');
+export default function KaiNextProjectDesarrollo({ tenant, projectId, iniciativas, canManage, canWork = canManage, onReload, focusTaskId = null }) {
+  // Desde un aviso de una tarea: se abre el Tablero con esa tarea.
+  const [tab, setTab] = useState(focusTaskId ? 'tablero' : 'plan');
   const [board, setBoard] = useState(null);
   const [activeSprint, setActiveSprint] = useState(null);
   const [projectSprints, setProjectSprints] = useState([]);
@@ -3271,7 +3273,7 @@ export default function KaiNextProjectDesarrollo({ tenant, projectId, iniciativa
         </>
       )}
 
-      {tab === 'tablero' && <ProjectBoard canManage={canManage} canWork={canWork} canEditTask={canEditTask} canDeleteTask={canDeleteTask} tenant={tenant} projectId={projectId} board={board} onReload={scheduleBoardReload} iniciativas={iniciativas} activeSprint={activeSprint} onOptimisticMove={setTaskStatusLocally} />}
+      {tab === 'tablero' && <ProjectBoard initialTaskId={focusTaskId} canManage={canManage} canWork={canWork} canEditTask={canEditTask} canDeleteTask={canDeleteTask} tenant={tenant} projectId={projectId} board={board} onReload={scheduleBoardReload} iniciativas={iniciativas} activeSprint={activeSprint} onOptimisticMove={setTaskStatusLocally} />}
 
       {tab === 'sprints' && (
         board ? (

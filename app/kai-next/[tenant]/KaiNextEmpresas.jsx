@@ -60,7 +60,7 @@ function PendingBox({ pending, projectHref, empresaHref }) {
       <ul>
         {shown.map((p, i) => (
           <li key={i}>
-            <a href={p.projectId ? projectHref(p.projectId, p.tab) : empresaHref(p.empresaId)}>
+            <a href={p.projectId ? projectHref(p.projectId, p.tab, p.focus) : empresaHref(p.empresaId)}>
               <span>{p.title}</span>
               <small>{p.projectName ?? 'Tarea suelta'}</small>
             </a>
@@ -93,7 +93,7 @@ function OverdueAlert({ od, people, projectHref, looseHref, okLabel }) {
           <div><b>{o.name}</b><small>{o.projectName ?? 'Tarea suelta'}</small></div>
           <span className="knx-od-when">Venció {fd(String(o.fechaFin).slice(0, 10))}</span>
           {o.projectId
-            ? <a className="knx-canvas-mini" href={projectHref(o.projectId, o.kind === 'dev' ? undefined : 'trabajo')}>Abrir proyecto</a>
+            ? <a className="knx-canvas-mini" href={projectHref(o.projectId, o.kind === 'dev' ? undefined : 'trabajo', o.kind === 'dev' ? {} : { task: o.id })}>Abrir tarea</a>
             : looseHref ? <a className="knx-canvas-mini" href={looseHref(o.empresaId)}>Ver tarea</a> : <span className="knx-od-loose">Más abajo</span>}
         </div>
       ))}
@@ -320,7 +320,16 @@ function EmpresasHome({ tenant, data, emp, people, projectHref, empresaHref, adm
         <div className="knx-emps-grid">
           {cardEmpresas.map((e) => {
             const ps = inScope.filter((p) => p.empresaId === e.id);
-            const news = ps.reduce((n, p) => n + p.unseenCount, 0);
+            // Antes «N novedades» (eventos de la Historia sin ver): crecía sin parar y no decía qué
+            // hacer. Ahora lo accionable: vencidas (o «Al día»), avance y lo que espera tu respuesta.
+            // Misma lista que el bloque «N vencidas» (proyectos y tareas sueltas): siempre coinciden.
+            const overdue = od.filter((o) => o.empresaId === e.id).length;
+            const prog = ps.reduce((acc, p) => ({ done: acc.done + (p.progress?.done || 0), total: acc.total + (p.progress?.total || 0) }), { done: 0, total: 0 });
+            const waiting = pending.filter((x) => x.empresaId === e.id).length;
+            const sub = [
+              prog.total ? `${Math.round((prog.done / prog.total) * 100)}% avance` : null,
+              waiting ? `${waiting} por responder` : null,
+            ].filter(Boolean).join(' · ');
             const lc = activeLoose(e.id);
             const parts = [
               ps.length ? `${plural(ps.length, ['proyecto', 'proyectos'])} · ${[...new Set(ps.map((p) => KIND_LABEL[p.projectKind]))].join(', ')}` : 'Sin proyectos',
@@ -333,7 +342,12 @@ function EmpresasHome({ tenant, data, emp, people, projectHref, empresaHref, adm
                   <b>{e.name}</b>
                   <span>{parts.join(' · ')}</span>
                 </span>
-                <span className="knx-emps-num"><b>{news}</b><span>{news === 1 ? 'novedad' : 'novedades'}</span></span>
+                <span className={`knx-emps-num${overdue ? ' knx-emps-num--late' : ' knx-emps-num--ok'}`}>
+                  {overdue
+                    ? <><b>{overdue}</b><span>{overdue === 1 ? 'vencida' : 'vencidas'}</span></>
+                    : <><b className="knx-emps-ok">✓ Al día</b><span>sin vencidas</span></>}
+                  {sub && <small>{sub}</small>}
+                </span>
               </a>
             );
           })}
@@ -704,7 +718,11 @@ export default function KaiNextEmpresas({ tenant, tenantName, basePath, userName
   }, [emp.scope]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const from = empresaId ? `empresas/${empresaId}` : 'empresas';
-  const projectHref = (id, tab) => `${basePath}/${tenant}/proyectos?p=${id}${tab ? `&tab=${tab}` : ''}&from=${encodeURIComponent(from)}`;
+  // focus: el elemento puntual (task, fb, report) que el proyecto abre o resalta al llegar.
+  const projectHref = (id, tab, focus = {}) => {
+    const extra = Object.entries(focus ?? {}).filter(([, v]) => v).map(([k, v]) => `&${k}=${encodeURIComponent(v)}`).join('');
+    return `${basePath}/${tenant}/proyectos?p=${id}${tab ? `&tab=${tab}` : ''}${extra}&from=${encodeURIComponent(from)}`;
+  };
   const empresaHref = (id) => `${basePath}/${tenant}/empresas/${id}`;
   const empresa = useMemo(() => data?.empresas?.find((e) => e.id === empresaId) ?? null, [data, empresaId]);
 

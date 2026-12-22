@@ -234,7 +234,7 @@ function ExecutionTableRow({ tenant, projectId, execution, test, canValidate, on
   const files = (execution.evidence ?? []).filter((e) => e.driveUrl);
   const longNote = (execution.note ?? '').length > 220;
   return (
-    <div className="knx-pr-exec">
+    <div className="knx-pr-exec" id={`exec-${execution.id}`}>
       <div className="knx-pr-grid knx-pr-row" style={{ '--n': test.fields.length }}>
         <div className="knx-pr-strong">{fmtDay(execution.createdAt)}</div>
         <div>{execution.contributor}</div>
@@ -463,10 +463,16 @@ function TestMenu({ canAdmin, canManage, hasExecutions, onEdit, onMove, onDelete
   );
 }
 
-function TestCard({ tenant, projectId, test, executions, people, canManage, canAdmin, onReload, renderFeedback, feedbackCtx }) {
+function TestCard({ tenant, projectId, test, executions, people, canManage, canAdmin, onReload, renderFeedback, feedbackCtx, focusExecId = null }) {
   const [modal, setModal] = useState(null); // 'edit' | 'move'
   const [fbScope, setFbScope] = useState(undefined); // undefined = cerrado; null = la prueba; {…} = un aporte
   const [showOlder, setShowOlder] = useState(false);
+  // Si un aviso apunta a un aporte anterior de esta prueba, se despliegan los anteriores para mostrarlo.
+  useEffect(() => {
+    if (!focusExecId) return;
+    const mine = executions.filter((e) => e.testId === test.id).sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+    if (mine.slice(1).some((e) => e.id === focusExecId)) setShowOlder(true);
+  }, [focusExecId]); // eslint-disable-line react-hooks/exhaustive-deps
   const [err, setErr] = useState(null);
   const testExecutions = executions.filter((e) => e.testId === test.id)
     .sort((a, b) => String(b.createdAt ?? '').localeCompare(String(a.createdAt ?? '')));
@@ -800,7 +806,7 @@ export function AportarFlow({ tenant, projectId, tests, personId, onClose, onDon
   );
 }
 
-export function PruebasSection({ tenant, projectId, tests, executions, people, canManage, isDirector = false, personId, onReload, renderFeedback, feedbackCtx = null }) {
+export function PruebasSection({ tenant, projectId, tests, executions, people, canManage, isDirector = false, personId, onReload, renderFeedback, feedbackCtx = null, focusExecId = null }) {
   // Mismo criterio que canManageTest (lib/kaiNext/projects.js): Director, o quien la creó.
   const canAdmin = (t) => isDirector || (canManage && !!personId && t.createdBy === personId);
   const [creatingTest, setCreatingTest] = useState(false);
@@ -821,7 +827,7 @@ export function PruebasSection({ tenant, projectId, tests, executions, people, c
       ) : (
         <div className="knx-pr-list">
           {tests.map((t) => (
-            <TestCard key={t.id} tenant={tenant} projectId={projectId} test={t} executions={executions} people={people} canManage={canManage} canAdmin={canAdmin(t)} onReload={onReload} renderFeedback={renderFeedback} feedbackCtx={feedbackCtx} />
+            <TestCard key={t.id} tenant={tenant} projectId={projectId} test={t} executions={executions} people={people} canManage={canManage} canAdmin={canAdmin(t)} onReload={onReload} renderFeedback={renderFeedback} feedbackCtx={feedbackCtx} focusExecId={focusExecId} />
           ))}
         </div>
       )}

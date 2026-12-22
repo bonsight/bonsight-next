@@ -100,7 +100,7 @@ function timeAgo(iso) {
 
 // Panel "Avisos de Kai": lo mismo que llega por correo, en todos los proyectos de la persona.
 // Se abre al costado del menú lateral (fixed: el menú lateral recorta lo que se sale de él).
-function AvisosPanel({ basePath, inbox, anchor, onRead, onClose }) {
+function AvisosPanel({ basePath, inbox, anchor, onRead, onClose, sheet = false }) {
   // Por defecto solo los pendientes; "Ver avisos anteriores" muestra también los ya leídos.
   const [showAll, setShowAll] = useState(false);
   const pending = inbox.items.filter((it) => it.unread);
@@ -112,7 +112,8 @@ function AvisosPanel({ basePath, inbox, anchor, onRead, onClose }) {
   }, [onClose]);
   // Alineado al menú de usuario: mismo borde inferior y, como mínimo, su misma altura. Si hay más
   // avisos crece hacia arriba hasta dejar 16 px libres arriba; desde ahí la lista hace scroll.
-  const style = anchor
+  // En el celular (sheet) va al frente de todo, ocupando la pantalla, sin anclarse al menú.
+  const style = sheet ? undefined : anchor
     ? { left: anchor.left, bottom: anchor.bottom, minHeight: anchor.minHeight, maxHeight: anchor.maxHeight }
     : { left: 300, bottom: 20 };
   const open = (it) => {
@@ -122,7 +123,8 @@ function AvisosPanel({ basePath, inbox, anchor, onRead, onClose }) {
   };
   return (
     <>
-      <div className="knx-av" role="dialog" aria-labelledby="knx-av-t" style={style}>
+      {sheet && <div className="knx-av-sheet-scrim" onClick={onClose} aria-hidden="true" />}
+      <div className={`knx-av${sheet ? ' knx-av--sheet' : ''}`} role="dialog" aria-modal={sheet || undefined} aria-labelledby="knx-av-t" style={style}>
         <div className="knx-av-head">
           <div>
             <h2 id="knx-av-t">Avisos de Kai</h2>
@@ -171,6 +173,7 @@ function AvisosPanel({ basePath, inbox, anchor, onRead, onClose }) {
 export default function KaiNextUserMenu({ tenant, basePath = '', userName, userHandle, isTeamUser, onLogout, loggingOut }) {
   const [open, setOpen] = useState(false);
   const [avOpen, setAvOpen] = useState(false);
+  const [avSheet, setAvSheet] = useState(false); // celular: avisos al frente, sin el menú
   const [anchor, setAnchor] = useState(null);
   const [inbox, setInbox] = useState({ items: [], unread: 0 });
   const [pwOpen, setPwOpen] = useState(false);
@@ -210,6 +213,15 @@ export default function KaiNextUserMenu({ tenant, basePath = '', userName, userH
   };
   const openAvisos = () => {
     if (avOpen) { setAvOpen(false); return; }
+    // En pantallas chicas el panel no cabe al lado del menú: se cierra el menú y los avisos se
+    // abren al frente (antes quedaban montados uno sobre otro).
+    if (window.matchMedia('(max-width: 768px)').matches) {
+      setOpen(false);
+      setAvSheet(true);
+      setAvOpen(true);
+      loadInbox();
+      return;
+    }
     setAnchor(measure());
     setAvOpen(true);
     loadInbox();
@@ -220,7 +232,7 @@ export default function KaiNextUserMenu({ tenant, basePath = '', userName, userH
     window.addEventListener('resize', onResize);
     return () => window.removeEventListener('resize', onResize);
   }, [avOpen]); // eslint-disable-line react-hooks/exhaustive-deps
-  const closeAll = () => { setAvOpen(false); setOpen(false); };
+  const closeAll = () => { setAvOpen(false); setAvSheet(false); setOpen(false); };
 
   return (
     <div className="knx-um">
@@ -272,8 +284,8 @@ export default function KaiNextUserMenu({ tenant, basePath = '', userName, userH
         </span>
         <span className="knx-um-caret" aria-hidden="true">{open ? '▾' : '▴'}</span>
       </button>
-      {avOpen && open && (
-        <AvisosPanel basePath={basePath} inbox={inbox} anchor={anchor} onRead={markRead} onClose={closeAll} />
+      {avOpen && (open || avSheet) && (
+        <AvisosPanel basePath={basePath} inbox={inbox} anchor={anchor} onRead={markRead} onClose={closeAll} sheet={avSheet} />
       )}
       {pwOpen && <ChangePasswordModal tenant={tenant} email={userHandle} onClose={() => setPwOpen(false)} />}
     </div>
