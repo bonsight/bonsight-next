@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import KaiNextSidebar from './KaiNextSidebar';
 import { Avatar, KAI_STATUS } from './KaiNextMeetings';
+import { friendlySessionError } from '@/lib/kaiNext/sessionErrors';
 
 // «Grabaciones»: cada vez que Kai estuvo en una reunión (lib/kaiNext/kaiSessions.js), con acceso
 // al detalle de cada una (KaiNextGrabacion.jsx). Arriba, sumar a Kai a una reunión por su link.
@@ -42,6 +43,7 @@ function dayLabel(iso) {
 export function sessionBadge(s) {
   if (s.live) return [KAI_STATUS[s.status]?.[0] ?? 'En curso', 'knx-rsvp--maybe'];
   if (s.status === 'fatal') return ['No pudo entrar', 'knx-rsvp--no'];
+  if (s.status === 'error' && s.retryAt) return ['Reintentando', 'knx-rsvp--maybe'];
   if (s.status === 'error' || (s.error && !s.summary)) return ['Error', 'knx-rsvp--no'];
   if (s.noSpeech) return ['Sin conversación', 'knx-rsvp--pending'];
   if (s.substantive === false) return ['Sin contenido', 'knx-rsvp--pending'];
@@ -115,7 +117,7 @@ function SessionRow({ s, href, mounted }) {
         </div>
         {s.summary
           ? <p className="knx-grab-row-sum">{s.summary}</p>
-          : s.error && <p className="knx-grab-row-sum knx-grab-row-sum--err">{s.error}</p>}
+          : s.error && <p className="knx-grab-row-sum knx-grab-row-sum--err">{s.retryAt ? 'Kai lo está reintentando.' : friendlySessionError(s.error)}</p>}
         <div className="knx-grab-row-meta">
           {s.speakers?.length > 0 && (
             <span className="knx-grab-avatars" title={s.speakers.join(', ')}>

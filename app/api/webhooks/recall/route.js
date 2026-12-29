@@ -1,6 +1,6 @@
 import { after } from 'next/server';
 import { verifyRecallWebhook } from '@/lib/kaiNext/recall';
-import { lookupBot, setKaiStatus, processKaiRecording } from '@/lib/kaiNext/meetingBot';
+import { lookupBot, setKaiStatus, processKaiRecording, runDueRetries } from '@/lib/kaiNext/meetingBot';
 
 // Avisos de Recall.ai (vía Svix) sobre el bot de Kai: entró, está grabando, terminó, falló.
 // Se configura en el panel de Recall apuntando a https://kai.bonsight.co/api/webhooks/recall,
@@ -28,6 +28,8 @@ export async function POST(req) {
   let payload;
   try { payload = JSON.parse(raw); } catch { return Response.json({ error: 'JSON inválido.' }, { status: 400 }); }
 
+  // De paso, los reintentos de sesiones que fallaron y ya les toca (ver runDueRetries).
+  after(() => runDueRetries().catch((err) => console.error('[recall webhook] reintentos:', err.message)));
   const event = payload.event;
   const botId = payload.data?.bot?.id ?? payload.data?.bot_id;
   if (!event || !botId) return Response.json({ ok: true, ignored: true });
@@ -37,7 +39,7 @@ export async function POST(req) {
   if (event === 'bot.done' || event === 'transcript.done') {
     after(() => processKaiRecording(ref.tenant, ref.meetingId, botId));
   } else if (event === 'transcript.failed') {
-    await setKaiStatus(ref.tenant, ref.meetingId, botId, 'error', 'Recall no pudo transcribir la grabación.');
+    await setKaiStatus(ref.tenant, ref.meetingId, botId, 'error', 'No se pudo transcribir la grabación.');
   } else if (STATUS_BY_EVENT[event]) {
     const subCode = payload.data?.data?.sub_code ?? null;
     await setKaiStatus(ref.tenant, ref.meetingId, botId, STATUS_BY_EVENT[event], event === 'bot.fatal' ? (subCode || 'El bot no pudo entrar a la reunión.') : null);

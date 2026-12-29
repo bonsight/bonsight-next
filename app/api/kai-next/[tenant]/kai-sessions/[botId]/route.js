@@ -2,10 +2,12 @@ import { isAuthorizedForTenant, getCurrentKaiNextIdentity } from '@/lib/kaiNext/
 import { isSectionAllowed } from '@/lib/kaiNext/capabilities';
 import { getKaiSession } from '@/lib/kaiNext/kaiSessions';
 import { getBot, recordingMedia } from '@/lib/kaiNext/recall';
-import { processKaiRecording } from '@/lib/kaiNext/meetingBot';
+import { after } from 'next/server';
+import { retryNow, isRetrying, markRetrying } from '@/lib/kaiNext/meetingBot';
 import { resolveProjectAccessLevel } from '@/lib/kaiNext/projects';
 
-// «Reintentar» puede tardar: baja la transcripción, la analiza y copia el video al Drive.
+// «Reintentar» corre después de responder (after()): baja la transcripción, la analiza y copia el
+// video al Drive. No hace falta dejar la página abierta.
 export const maxDuration = 300;
 
 // Detalle de una grabación de Kai. ?recording=1(&t=segundos) abre el video de ESA sesión (en una
@@ -34,11 +36,12 @@ export async function GET(req, { params }) {
       if (!videoUrl) return Response.json({ error: 'La grabación ya no está disponible.' }, { status: 404 });
       return Response.redirect(t ? `${videoUrl}#t=${t}` : videoUrl, 302);
     } catch (err) {
-      return Response.json({ error: err.message }, { status: 502 });
+      console.error('[kai-sessions] grabación:', err.message);
+      return Response.json({ error: 'La grabación ya no está disponible.' }, { status: 502 });
     }
   }
 
-  return Response.json({ session, meeting: meeting ? { ...meeting, kai: meeting.kai ? { ...meeting.kai, transcript: undefined } : null } : null, editable });
+  return Response.json({ retrying: await isRetrying(botId), session, meeting: meeting ? { ...meeting, kai: meeting.kai ? { ...meeting.kai, transcript: undefined } : null } : null, editable });
 }
 
 // «Reintentar»: vuelve a procesar esta grabación (si Recall todavía la tiene, guarda 7 días). Sirve
@@ -55,12 +58,9 @@ export async function POST(req, { params }) {
   if (!isOwner && !resolveProjectAccessLevel(identity).isSupervisorLevel) {
     return Response.json({ error: 'Solo quien organizó la reunión o un Supervisor puede reintentar.' }, { status: 403 });
   }
-  try {
-    await processKaiRecording(tenant, found.meeting.id, botId, { force: true });
-  } catch (err) {
-    return Response.json({ error: err.message }, { status: 502 });
-  }
-  const after = await getKaiSession(tenant, botId);
-  if (after?.session?.status === 'error') return Response.json({ error: after.session.error || 'No se pudo procesar.', session: after.session }, { status: 422 });
-  return Response.json({ ok: true, session: after?.session ?? null });
+  if (await isRetrying(botId)) return Response.json({ ok: true, retrying: true });
+  const meetingId = found.meeting.id;
+  await markRetrying(botId); // ya, para que la pantalla muestre «Procesando» al recargar
+  after(() => retryNow(tenant, meetingId, botId));
+  return Response.json({ ok: true, retrying: true }, { status: 202 });
 }

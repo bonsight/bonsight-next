@@ -1,12 +1,12 @@
 import { sendAllOverdueDigests } from '@/lib/kaiNext/overdueDigest';
-import { upgradeScheduledBots } from '@/lib/kaiNext/meetingBot';
+import { upgradeScheduledBots, runDueRetries } from '@/lib/kaiNext/meetingBot';
 import { listTenantSlugs } from '@/lib/kai/tenants';
 
 // Cron diario de Vercel (vercel.json): resumen de tareas vencidas y que vencen hoy, por persona.
 // Vercel manda `Authorization: Bearer $CRON_SECRET` cuando esa variable existe en el proyecto;
 // sin ella, solo se acepta el user-agent del cron de Vercel. Igual es inofensivo dispararlo dos
 // veces: cada tenant se envía una sola vez por día (ver lib/kaiNext/overdueDigest.js).
-export const maxDuration = 60;
+export const maxDuration = 300;
 
 export async function GET(req) {
   const secret = process.env.CRON_SECRET;
@@ -21,5 +21,7 @@ export async function GET(req) {
   for (const slug of await listTenantSlugs().catch(() => [])) {
     bots[slug] = (await upgradeScheduledBots(slug).catch(() => [])).length;
   }
-  return Response.json({ ok: true, results, bots });
+  // Respaldo de los reintentos de sesiones de Kai, por si no llegó ningún webhook de Recall.
+  const retries = await runDueRetries({ limit: 3 }).catch(() => 0);
+  return Response.json({ ok: true, results, bots, retries });
 }

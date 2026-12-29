@@ -8,6 +8,7 @@ import { isSectionAllowed, accessFromUsers } from '@/lib/kaiNext/capabilities';
 import { resolveProjectAccessLevel } from '@/lib/kaiNext/projects';
 import { kaiNextBasePath } from '@/lib/kaiNext/paths';
 import { getKaiSession } from '@/lib/kaiNext/kaiSessions';
+import { isRetrying } from '@/lib/kaiNext/meetingBot';
 import KaiNextGrabacion from '../../KaiNextGrabacion';
 
 export async function generateMetadata({ params }) {
@@ -29,7 +30,7 @@ export default async function KaiNextGrabacionPage({ params }) {
   if (!isSectionAllowed(accessFromUsers(teamUser, tenantUser), 'reuniones')) redirect(`${basePath}/${tenant}`);
   if (!/^[A-Za-z0-9-]{8,64}$/.test(botId)) notFound();
 
-  const [found, identity] = await Promise.all([getKaiSession(tenant, botId), getCurrentKaiNextIdentity(tenant)]);
+  const [found, identity, retrying] = await Promise.all([getKaiSession(tenant, botId), getCurrentKaiNextIdentity(tenant), isRetrying(botId).catch(() => false)]);
   if (!found) notFound();
   // Mismo criterio que las acciones de /dev-meetings/{id}: quien organizó o un Supervisor.
   const isOwner = !!identity.personEmail && identity.personEmail === found.meeting?.createdByEmail;
@@ -46,7 +47,7 @@ export default async function KaiNextGrabacionPage({ params }) {
       userEmail={teamUser?.email ?? tenantUser?.email ?? null}
       isTeamUser={!!teamUser}
       botId={botId}
-      initial={{ ...found, meeting: found.meeting ? { ...found.meeting, kai: found.meeting.kai ? { ...found.meeting.kai, transcript: undefined } : null } : null }}
+      initial={{ ...found, retrying, meeting: found.meeting ? { ...found.meeting, kai: found.meeting.kai ? { ...found.meeting.kai, transcript: undefined } : null } : null }}
       canManage={canManage}
       canRetry={canAct && !!found.meeting}
     />

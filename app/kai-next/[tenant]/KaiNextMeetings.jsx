@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import KaiNextSidebar from './KaiNextSidebar';
 import KaiNextConfirmDialog from './KaiNextConfirmDialog';
 import { useSidePanelClose } from '@/lib/kaiNext/useSidePanelClose';
+import { friendlySessionError } from '@/lib/kaiNext/sessionErrors';
 
 // Pantalla propia en el sidebar (no un tab dentro de un Proyecto puntual) — agenda/registra/
 // documenta reuniones del equipo de Proyecto de Desarrollo. El proyecto es OPCIONAL. Crea el
@@ -1467,15 +1468,15 @@ function RecurringSessionKai({ tenant, basePath, meeting, occurrence }) {
   const failed = match.status === 'error' || match.status === 'fatal';
   return (
     <div className="knx-kai-meet">
-      {header(failed ? 'Error' : match.live ? (KAI_STATUS[match.status]?.[0] ?? 'En curso') : 'Listo', failed ? 'knx-rsvp--no' : match.live ? 'knx-rsvp--maybe' : 'knx-rsvp--ok')}
-      {failed && <p className="knx-canvas-error">{match.error || 'No se pudo procesar la grabación.'}</p>}
+      {header(failed ? (match.retryAt ? 'Reintentando' : 'Error') : match.live ? (KAI_STATUS[match.status]?.[0] ?? 'En curso') : 'Listo', failed && !match.retryAt ? 'knx-rsvp--no' : failed || match.live ? 'knx-rsvp--maybe' : 'knx-rsvp--ok')}
+      {failed && <p className="knx-canvas-error">{match.retryAt ? 'Kai tuvo un problema al procesar esta grabación y la vuelve a intentar sola.' : friendlySessionError(match.error)}</p>}
       {match.summary && <div className="knx-board-field"><label>Resumen</label><p className="knx-kai-meet-sum">{match.summary}</p></div>}
       {!failed && !match.summary && match.noSpeech && <p className="knx-kai-meet-p">Kai estuvo en la sesión, pero nadie habló.</p>}
       {(match.decisions > 0 || match.tasks > 0) && (
         <p className="knx-kai-meet-p">{[match.decisions ? `${match.decisions} ${match.decisions === 1 ? 'decisión' : 'decisiones'}` : null, match.pendingTasks ? `${match.pendingTasks} ${match.pendingTasks === 1 ? 'tarea' : 'tareas'} por revisar` : match.tasks ? `${match.tasks} ${match.tasks === 1 ? 'tarea' : 'tareas'}` : null].filter(Boolean).join(' · ')}</p>
       )}
       <div className="knx-kai-meet-actions">
-        <a className="knx-canvas-mini" href={href}>{failed ? 'Abrir para reintentar' : 'Abrir detalle'}</a>
+        <a className="knx-canvas-mini" href={href}>{failed ? 'Ver detalle' : 'Abrir detalle'}</a>
         {match.hasRecording && !failed && <a className="knx-canvas-mini" href={`/api/kai-next/${tenant}/kai-sessions/${match.botId}?recording=1`} target="_blank" rel="noreferrer">Ver grabación</a>}
       </div>
     </div>
@@ -1547,7 +1548,7 @@ function KaiMeetingSection({ tenant, basePath, meetingId, meeting, occurrence = 
         <span className={`knx-rsvp-badge ${off ? 'knx-rsvp--no' : kai.status === 'done' ? 'knx-rsvp--ok' : ['fatal', 'error'].includes(kai.status) ? 'knx-rsvp--no' : 'knx-rsvp--maybe'}`}>{label}</span>
       </div>
       {hint && (off || kai.status !== 'done') && <p className="knx-kai-meet-p">{hint}</p>}
-      {kai.error && <p className="knx-canvas-error">{kai.error}</p>}
+      {kai.error && <p className="knx-canvas-error">{kai.retryAt ? 'Kai tuvo un problema al procesar esta grabación y la vuelve a intentar sola.' : friendlySessionError(kai.error)}</p>}
       <div className="knx-kai-meet-actions">
         {kai.processedBotId && (kai.analysis || kai.error) && kai.status !== 'processing' && <a className="knx-canvas-mini" href={`${basePath}/${tenant}/grabaciones/${kai.processedBotId}`}>Abrir detalle</a>}
         {kai.status === 'done' && <a className="knx-canvas-mini" href={recHref} target="_blank" rel="noreferrer">Ver grabación</a>}
