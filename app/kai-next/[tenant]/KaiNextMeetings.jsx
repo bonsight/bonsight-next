@@ -1453,11 +1453,13 @@ function RecurringSessionKai({ tenant, basePath, meeting, occurrence }) {
     );
   }
   if (sessions === null) return <div className="knx-kai-meet">{header(null)}<p className="knx-kai-meet-p">Buscando la grabación de esta sesión…</p></div>;
-  // La de esta fecha: la más cercana a la hora de inicio, dentro de las 14 h.
+  // La de esta fecha: dentro de las 14 h de la hora de inicio, la que salió bien antes que una con
+  // error (a veces entraron dos bots a la misma sesión) y luego la más cercana.
+  const bad = (x) => (x.status === 'error' || x.status === 'fatal' ? 1 : 0);
   const match = sessions
     .map((x) => ({ x, d: Math.abs(new Date(x.at) - occStart) }))
     .filter(({ d }) => d < 14 * 3600000)
-    .sort((a, b) => a.d - b.d)[0]?.x;
+    .sort((a, b) => bad(a.x) - bad(b.x) || a.d - b.d)[0]?.x;
   if (!match) {
     return <div className="knx-kai-meet">{header('Sin grabación', 'knx-rsvp--no')}<p className="knx-kai-meet-p">Kai no grabó esta sesión.</p></div>;
   }
