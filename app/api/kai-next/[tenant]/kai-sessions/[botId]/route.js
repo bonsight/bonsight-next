@@ -2,6 +2,11 @@ import { isAuthorizedForTenant, getCurrentKaiNextIdentity } from '@/lib/kaiNext/
 import { isSectionAllowed } from '@/lib/kaiNext/capabilities';
 import { getKaiSession } from '@/lib/kaiNext/kaiSessions';
 import { getBot, recordingMedia } from '@/lib/kaiNext/recall';
+import { processKaiRecording } from '@/lib/kaiNext/meetingBot';
+import { resolveProjectAccessLevel } from '@/lib/kaiNext/projects';
+
+// «Reintentar» puede tardar: baja la transcripción, la analiza y copia el video al Drive.
+export const maxDuration = 300;
 
 // Detalle de una grabación de Kai. ?recording=1(&t=segundos) abre el video de ESA sesión (en una
 // reunión que se repite, el de /dev-meetings/{id}?recording=1 es siempre el de la última).
@@ -34,4 +39,28 @@ export async function GET(req, { params }) {
   }
 
   return Response.json({ session, meeting: meeting ? { ...meeting, kai: meeting.kai ? { ...meeting.kai, transcript: undefined } : null } : null, editable });
+}
+
+// «Reintentar»: vuelve a procesar esta grabación (si Recall todavía la tiene, guarda 7 días). Sirve
+// para una sesión con error o que quedó sin resumen. Quien organizó la reunión o un Supervisor.
+export async function POST(req, { params }) {
+  const { tenant, botId } = await params;
+  if (!(await isAuthorizedForTenant(tenant))) return Response.json({ error: 'No autorizado.' }, { status: 401 });
+  const identity = await getCurrentKaiNextIdentity(tenant);
+  if (!isSectionAllowed(identity.access, 'reuniones')) return Response.json({ error: 'Reuniones no está habilitado para tu usuario.' }, { status: 403 });
+  if (!/^[A-Za-z0-9-]{8,64}$/.test(botId)) return Response.json({ error: 'Grabación no encontrada.' }, { status: 404 });
+  const found = await getKaiSession(tenant, botId);
+  if (!found?.meeting) return Response.json({ error: 'Esta grabación ya no tiene su reunión en Kai.' }, { status: 404 });
+  const isOwner = !!identity.personEmail && identity.personEmail === found.meeting.createdByEmail;
+  if (!isOwner && !resolveProjectAccessLevel(identity).isSupervisorLevel) {
+    return Response.json({ error: 'Solo quien organizó la reunión o un Supervisor puede reintentar.' }, { status: 403 });
+  }
+  try {
+    await processKaiRecording(tenant, found.meeting.id, botId, { force: true });
+  } catch (err) {
+    return Response.json({ error: err.message }, { status: 502 });
+  }
+  const after = await getKaiSession(tenant, botId);
+  if (after?.session?.status === 'error') return Response.json({ error: after.session.error || 'No se pudo procesar.', session: after.session }, { status: 422 });
+  return Response.json({ ok: true, session: after?.session ?? null });
 }

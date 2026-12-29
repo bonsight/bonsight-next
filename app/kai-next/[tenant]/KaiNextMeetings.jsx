@@ -1107,7 +1107,7 @@ function WeekCalendarView({ meetings, weekStart, meOnly, userEmail, userName, on
                       right: 'auto',
                       zIndex: col + 1,
                     }}
-                    onClick={() => onSelectMeeting(m.id)}
+                    onClick={() => onSelectMeeting(m.id, m.recurrence ? start.toISOString() : null)}
                   >
                     <span className="knx-week-event-title">{m.title}{m.recurrence && ' ↻'}</span>
                     {height > 40 && <span className="knx-week-event-time">{fmtTime(start.toISOString())} – {fmtTime(end.toISOString())}</span>}
@@ -1427,7 +1427,60 @@ export function KaiAnalysisBlocks({ tenant, meetingId, meeting, analysis: a, rec
   );
 }
 
-function KaiMeetingSection({ tenant, basePath, meetingId, meeting, canManage, onChanged, roster = [], projects = [], userName, userEmail }) {
+// Sesión de una reunión que se repite en la fecha abierta desde el calendario: la grabación de ese día
+// (resumen y enlace a su detalle), «Kai está programado» si es futura, o «Kai no grabó» si no hubo.
+function RecurringSessionKai({ tenant, basePath, meeting, occurrence }) {
+  const [sessions, setSessions] = useState(null);
+  const kai = meeting.kai ?? {};
+  const occStart = new Date(occurrence);
+  const occEnd = new Date(occStart.getTime() + (new Date(meeting.end) - new Date(meeting.start)));
+  const future = occEnd > new Date();
+  useEffect(() => {
+    if (future) return;
+    fetch(`/api/kai-next/${tenant}/kai-sessions?meetingId=${encodeURIComponent(meeting.id)}`)
+      .then((r) => (r.ok ? r.json() : { sessions: [] })).then((d) => setSessions(d.sessions ?? [])).catch(() => setSessions([]));
+  }, [tenant, meeting.id, future]);
+  const header = (label, cls) => (
+    <div className="knx-kai-meet-h"><span className="knx-meeting-avatar knx-kai-meet-av">K</span><b>Kai en esta sesión</b>{label && <span className={`knx-rsvp-badge ${cls}`}>{label}</span>}</div>
+  );
+  if (future) {
+    const sameDay = kai.joinAt && Math.abs(new Date(kai.joinAt) - occStart) < 12 * 3600000;
+    return (
+      <div className="knx-kai-meet">
+        {header(kai.enabled ? (sameDay ? (KAI_STATUS[kai.status]?.[0] ?? 'Programado') : 'Programado') : 'Fuera', kai.enabled ? 'knx-rsvp--maybe' : 'knx-rsvp--no')}
+        <p className="knx-kai-meet-p">{kai.enabled ? 'Kai entra a esta sesión a la hora de inicio, la graba y al terminar manda el resumen.' : 'Kai no entrará a las próximas sesiones.'}</p>
+      </div>
+    );
+  }
+  if (sessions === null) return <div className="knx-kai-meet">{header(null)}<p className="knx-kai-meet-p">Buscando la grabación de esta sesión…</p></div>;
+  // La de esta fecha: la más cercana a la hora de inicio, dentro de las 14 h.
+  const match = sessions
+    .map((x) => ({ x, d: Math.abs(new Date(x.at) - occStart) }))
+    .filter(({ d }) => d < 14 * 3600000)
+    .sort((a, b) => a.d - b.d)[0]?.x;
+  if (!match) {
+    return <div className="knx-kai-meet">{header('Sin grabación', 'knx-rsvp--no')}<p className="knx-kai-meet-p">Kai no grabó esta sesión.</p></div>;
+  }
+  const href = `${basePath}/${tenant}/grabaciones/${match.botId}`;
+  const failed = match.status === 'error' || match.status === 'fatal';
+  return (
+    <div className="knx-kai-meet">
+      {header(failed ? 'Error' : match.live ? (KAI_STATUS[match.status]?.[0] ?? 'En curso') : 'Listo', failed ? 'knx-rsvp--no' : match.live ? 'knx-rsvp--maybe' : 'knx-rsvp--ok')}
+      {failed && <p className="knx-canvas-error">{match.error || 'No se pudo procesar la grabación.'}</p>}
+      {match.summary && <div className="knx-board-field"><label>Resumen</label><p className="knx-kai-meet-sum">{match.summary}</p></div>}
+      {!failed && !match.summary && match.noSpeech && <p className="knx-kai-meet-p">Kai estuvo en la sesión, pero nadie habló.</p>}
+      {(match.decisions > 0 || match.tasks > 0) && (
+        <p className="knx-kai-meet-p">{[match.decisions ? `${match.decisions} ${match.decisions === 1 ? 'decisión' : 'decisiones'}` : null, match.pendingTasks ? `${match.pendingTasks} ${match.pendingTasks === 1 ? 'tarea' : 'tareas'} por revisar` : match.tasks ? `${match.tasks} ${match.tasks === 1 ? 'tarea' : 'tareas'}` : null].filter(Boolean).join(' · ')}</p>
+      )}
+      <div className="knx-kai-meet-actions">
+        <a className="knx-canvas-mini" href={href}>{failed ? 'Abrir para reintentar' : 'Abrir detalle'}</a>
+        {match.hasRecording && !failed && <a className="knx-canvas-mini" href={`/api/kai-next/${tenant}/kai-sessions/${match.botId}?recording=1`} target="_blank" rel="noreferrer">Ver grabación</a>}
+      </div>
+    </div>
+  );
+}
+
+function KaiMeetingSection({ tenant, basePath, meetingId, meeting, occurrence = null, canManage, onChanged, roster = [], projects = [], userName, userEmail }) {
   const kai = meeting.kai ?? {};
   const [busy, setBusy] = useState(null);
   const [err, setErr] = useState(null);
@@ -1455,6 +1508,9 @@ function KaiMeetingSection({ tenant, basePath, meetingId, meeting, canManage, on
       setBusy(null);
     }
   };
+
+  // Reunión que se repite, abierta desde una fecha del calendario: esa sesión, no la serie.
+  if (meeting.recurrence && occurrence) return <RecurringSessionKai tenant={tenant} basePath={basePath} meeting={meeting} occurrence={occurrence} />;
 
   if (!kai.enabled && !kai.analysis) {
     if (!meeting.meetLink || !canManage || new Date(meeting.end) < new Date()) return null;
@@ -1544,7 +1600,7 @@ function CopyMeetingButton({ meeting }) {
   );
 }
 
-function MeetingDetailPanel({ tenant, basePath, meetingId, userName, userEmail, roster, projects = [], onClose, onDeleted, onReschedule, onDuplicate, onTasksChanged }) {
+function MeetingDetailPanel({ tenant, basePath, meetingId, occurrence = null, userName, userEmail, roster, projects = [], onClose, onDeleted, onReschedule, onDuplicate, onTasksChanged }) {
   const [closing, handleClose] = useSidePanelClose(onClose);
   const [meeting, setMeeting] = useState(undefined);
   const [removeConfirm, setRemoveConfirm] = useState(false);
@@ -1656,7 +1712,12 @@ function MeetingDetailPanel({ tenant, basePath, meetingId, userName, userEmail, 
       </div>
       <div className="knx-side-panel-thread knx-board-detail-body">
         <h2 className="knx-meeting-detail-title">{meeting.title}</h2>
-        <p className="knx-meeting-detail-meta">{fmtDateTime(meeting.start)} – {fmtTime(meeting.end)}{recurrenceLabel(meeting.recurrence) && ` · ↻ ${recurrenceLabel(meeting.recurrence)}`}</p>
+        {(() => {
+          // De una reunión que se repite se muestra la fecha de la sesión que se abrió.
+          const st = occurrence ? new Date(occurrence) : new Date(meeting.start);
+          const en = new Date(st.getTime() + (new Date(meeting.end) - new Date(meeting.start)));
+          return <p className="knx-meeting-detail-meta">{fmtDateTime(st.toISOString())} – {fmtTime(en.toISOString())}{recurrenceLabel(meeting.recurrence) && ` · ↻ ${recurrenceLabel(meeting.recurrence)}`}</p>;
+        })()}
         {meeting.meetLink && <p className="knx-meeting-detail-meta">Google Meet</p>}
 
         <div className="knx-meeting-detail-organizer">
@@ -1749,7 +1810,7 @@ function MeetingDetailPanel({ tenant, basePath, meetingId, userName, userEmail, 
           </div>
         )}
 
-        <KaiMeetingSection tenant={tenant} basePath={basePath} meetingId={meetingId} meeting={meeting} canManage={isOrganizer} roster={roster} projects={projects} userName={userName} userEmail={userEmail} onChanged={(task) => { load(); if (task) onTasksChanged?.(); }} />
+        <KaiMeetingSection tenant={tenant} basePath={basePath} meetingId={meetingId} meeting={meeting} occurrence={occurrence} canManage={isOrganizer} roster={roster} projects={projects} userName={userName} userEmail={userEmail} onChanged={(task) => { load(); if (task) onTasksChanged?.(); }} />
 
         {meeting.projectName && (
           <a className="knx-meeting-project-chip" href={`${basePath}/${tenant}/proyectos?p=${meeting.projectId}`}>
@@ -1795,7 +1856,11 @@ export default function KaiNextMeetings({ tenant, tenantName, basePath, userName
   const [meOnly, setMeOnly] = useState(false);
   const [modalOpen, setModalOpen] = useState(false);
   const [modalInitial, setModalInitial] = useState(null);
-  const [selectedMeetingId, setSelectedMeetingId] = useState(null);
+  const [selectedMeetingId, setSelectedMeetingIdRaw] = useState(null);
+  // Reunión que se repite: cada fecha es una sesión distinta (su grabación, resumen y tareas). El
+  // calendario pasa la fecha que se tocó; desde la lista o un enlace no hay fecha y se ve la serie.
+  const [selectedOccurrence, setSelectedOccurrence] = useState(null);
+  const setSelectedMeetingId = (id, occurrence = null) => { setSelectedMeetingIdRaw(id); setSelectedOccurrence(occurrence); };
   // Enlace directo a una reunión (?m=id): lo usa el correo con el resumen de Kai.
   useEffect(() => {
     try {
@@ -2107,8 +2172,8 @@ export default function KaiNextMeetings({ tenant, tenantName, basePath, userName
 
       {selectedMeetingId && (
         <MeetingDetailPanel
-          key={selectedMeetingId}
-          tenant={tenant} basePath={basePath} meetingId={selectedMeetingId} userName={userName} userEmail={userEmail} roster={roster}
+          key={`${selectedMeetingId}-${selectedOccurrence ?? ''}`}
+          tenant={tenant} basePath={basePath} meetingId={selectedMeetingId} occurrence={selectedOccurrence} userName={userName} userEmail={userEmail} roster={roster}
           projects={allProjects} onTasksChanged={loadTasks}
           onClose={() => setSelectedMeetingId(null)}
           onDeleted={onMeetingDeleted}

@@ -77,13 +77,29 @@ function Transcript({ lines, recHref }) {
   );
 }
 
-export default function KaiNextGrabacion({ tenant, tenantName, basePath, userName, userHandle, userEmail, isTeamUser, botId, initial, canManage }) {
+export default function KaiNextGrabacion({ tenant, tenantName, basePath, userName, userHandle, userEmail, isTeamUser, botId, initial, canManage, canRetry = false }) {
   const [loggingOut, setLoggingOut] = useState(false);
   const [chats, setChats] = useState([]);
   const [data, setData] = useState(initial);
   const [roster, setRoster] = useState([]);
   const [projects, setProjects] = useState([]);
   const [copied, setCopied] = useState(false);
+  const [retrying, setRetrying] = useState(false);
+  const [retryErr, setRetryErr] = useState(null);
+  // Volver a procesar la grabación (Recall la guarda 7 días): baja la transcripción y la analiza.
+  const retry = async () => {
+    setRetrying(true); setRetryErr(null);
+    try {
+      const res = await fetch(`/api/kai-next/${tenant}/kai-sessions/${botId}`, { method: 'POST' });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(d.error || 'No se pudo procesar.');
+      await reload();
+    } catch (e) {
+      setRetryErr(e.message);
+    } finally {
+      setRetrying(false);
+    }
+  };
   const { session, meeting } = data;
   const mounted = useMounted();
 
@@ -191,6 +207,13 @@ export default function KaiNextGrabacion({ tenant, tenantName, basePath, userNam
                 </section>
               )}
               {session.error && <p className="knx-canvas-error">{session.error}</p>}
+              {canRetry && !session.live && (session.status === 'error' || session.status === 'processing' || (!session.analysis && !session.summaryOnly)) && (
+                <section className="knx-grab-card knx-grab-retry">
+                  <p className="knx-kai-meet-p">{session.status === 'error' ? 'Esta sesión no se pudo procesar.' : 'Esta sesión todavía no tiene resumen.'} Si Recall todavía tiene la grabación (la guarda 7 días), Kai puede procesarla de nuevo.</p>
+                  <button type="button" className="knx-new-chat" onClick={retry} disabled={retrying}>{retrying ? 'Procesando… puede tardar 1 o 2 minutos' : 'Reintentar'}</button>
+                  {retryErr && <p className="knx-canvas-error">{retryErr}</p>}
+                </section>
+              )}
               {session.summaryOnly && <p className="knx-kai-meet-p">De esta sesión solo quedó el resumen: es anterior a que Kai guardara cada sesión completa.</p>}
               {a?.noSpeech && <p className="knx-kai-meet-p">Kai estuvo en la reunión, pero nadie habló: no hay nada que resumir.</p>}
               {a && !a.noSpeech && !a.hasSubstantiveContent && !session.summaryOnly && <p className="knx-kai-meet-p">La grabación no tuvo conversación de fondo (¿una prueba?). No se mandó resumen.</p>}

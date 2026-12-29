@@ -33,7 +33,8 @@ export default async function KaiNextGrabacionPage({ params }) {
   if (!found) notFound();
   // Mismo criterio que las acciones de /dev-meetings/{id}: quien organizó o un Supervisor.
   const isOwner = !!identity.personEmail && identity.personEmail === found.meeting?.createdByEmail;
-  const canManage = found.editable && (isOwner || resolveProjectAccessLevel(identity).isSupervisorLevel);
+  const canAct = isOwner || resolveProjectAccessLevel(identity).isSupervisorLevel;
+  const canManage = found.editable && canAct;
 
   return (
     <KaiNextGrabacion
@@ -47,6 +48,7 @@ export default async function KaiNextGrabacionPage({ params }) {
       botId={botId}
       initial={{ ...found, meeting: found.meeting ? { ...found.meeting, kai: found.meeting.kai ? { ...found.meeting.kai, transcript: undefined } : null } : null }}
       canManage={canManage}
+      canRetry={canAct && !!found.meeting}
     />
   );
 }

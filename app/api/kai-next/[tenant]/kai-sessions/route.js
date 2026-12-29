@@ -20,7 +20,11 @@ export async function GET(req, { params }) {
   const { tenant } = await params;
   const { error } = await gate(tenant);
   if (error) return error;
-  return Response.json({ sessions: await listKaiSessions(tenant) });
+  // ?meetingId=: solo las sesiones de esa reunión (el panel de una reunión que se repite busca la
+  // grabación de la fecha que se abrió en el calendario).
+  const meetingId = new URL(req.url).searchParams.get('meetingId');
+  const sessions = await listKaiSessions(tenant);
+  return Response.json({ sessions: meetingId ? sessions.filter((s) => s.meetingId === meetingId) : sessions });
 }
 
 // Plataformas a las que el bot de Recall sabe entrar.
