@@ -1,6 +1,7 @@
 import { isAuthorizedForTenant, getCurrentLabsUser } from '@/lib/labs/auth';
 import { getExperiment, setExperimentSupervisors, TASK_TRACKING_KINDS, taskResponsables } from '@/lib/labs/experiments';
 import { getUserById } from '@/lib/labs/users';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 export async function GET(req, { params }) {
   const { tenant, id } = await params;
@@ -56,6 +57,8 @@ export async function GET(req, { params }) {
 // Reasignar Supervisores de un proyecto ya creado — solo el Director.
 export async function PATCH(req, { params }) {
   const { tenant, id } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }

@@ -1,5 +1,6 @@
 import { isAuthorizedForTenant, getCurrentLabsUser } from '@/lib/labs/auth';
 import { updateProjectDetails, getProjectDetailsHistory, getExperimentMeta } from '@/lib/labs/experiments';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 // Código, tipo y presupuesto — y su historial de cambios — son consultables y editables por el
 // Director, o por un Supervisor asignado a ESTE proyecto puntual (mismo criterio que crear
@@ -24,6 +25,8 @@ export async function GET(req, { params }) {
 
 export async function PATCH(req, { params }) {
   const { tenant, id } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   const { error, user } = await requireDirectorOrAssignedSupervisor(tenant, id);
   if (error) return error;
 

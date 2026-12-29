@@ -1,11 +1,14 @@
 import { isAuthorizedForTenant, getCurrentLabsUser } from '@/lib/labs/auth';
 import { getExperimentMeta, updateTask, deleteTask, projectInactiveMessage } from '@/lib/labs/experiments';
 import { getUserById } from '@/lib/labs/users';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 // Editar/reasignar una tarea (fase, nombre, responsable, fechas, link a partida): mismo
 // permiso que crearla — Director o Supervisor asignado al proyecto.
 export async function PATCH(req, { params }) {
   const { tenant, id, taskId } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }
@@ -44,6 +47,8 @@ export async function PATCH(req, { params }) {
 // Mismo permiso que editar — Director o Supervisor asignado al proyecto.
 export async function DELETE(req, { params }) {
   const { tenant, id, taskId } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }

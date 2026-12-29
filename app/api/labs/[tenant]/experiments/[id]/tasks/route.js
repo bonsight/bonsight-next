@@ -1,12 +1,15 @@
 import { isAuthorizedForTenant, getCurrentLabsUser } from '@/lib/labs/auth';
 import { getExperimentMeta, addTask, projectInactiveMessage } from '@/lib/labs/experiments';
 import { getUserById } from '@/lib/labs/users';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 // Crear una tarea: Director, o Supervisor asignado a este proyecto (mismo criterio que crear
 // Pruebas en un proyecto experimental). El responsable puede ser cualquier persona activa del
 // equipo del tenant (Director, Supervisor o Registrador) — nunca texto libre.
 export async function POST(req, { params }) {
   const { tenant, id } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }

@@ -1,11 +1,14 @@
 import { isAuthorizedForTenant, getCurrentLabsUser } from '@/lib/labs/auth';
 import { getExperimentMeta, updatePartida, projectInactiveMessage } from '@/lib/labs/experiments';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 // Editar los datos de una partida (etapa, descripción, cantidad, precio, etc.) — NO el
 // ejecutado, que ahora se deriva de sus gastos (ver .../gastos). Director, o Supervisor
 // asignado a este proyecto.
 export async function PATCH(req, { params }) {
   const { tenant, id, partidaId } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }

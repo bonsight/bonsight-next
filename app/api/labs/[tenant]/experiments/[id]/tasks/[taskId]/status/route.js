@@ -1,11 +1,14 @@
 import { isAuthorizedForTenant, getCurrentLabsUser } from '@/lib/labs/auth';
 import { getExperimentMeta, getTasksList, setTaskStatus, projectInactiveMessage, taskResponsables } from '@/lib/labs/experiments';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 // Mover una tarea en el Canvas (Por hacer/Haciendo/Terminado) — mismo criterio de permisos
 // que el toggle de progreso en Lista/Gantt: el responsable de la tarea, o Director/Supervisor
 // del proyecto.
 export async function PATCH(req, { params }) {
   const { tenant, id, taskId } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }

@@ -1,9 +1,12 @@
 import { isAuthorizedForTenant, getCurrentLabsUser } from '@/lib/labs/auth';
 import { getTests } from '@/lib/labs/experiments';
 import { interpretContribution } from '@/lib/labs/contribution';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 export async function POST(req, { params }) {
   const { tenant, id } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }

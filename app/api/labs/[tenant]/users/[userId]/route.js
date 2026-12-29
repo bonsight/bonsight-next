@@ -1,8 +1,11 @@
 import { isLabsAdminAuthorized } from '@/lib/labs/auth';
 import { updateUser, deleteUser, resetUserCredentials, setUserCredentials, sanitizeUser } from '@/lib/labs/users';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 export async function PATCH(req, { params }) {
   const { tenant, userId } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isLabsAdminAuthorized())) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }
@@ -30,6 +33,8 @@ export async function PATCH(req, { params }) {
 
 export async function DELETE(req, { params }) {
   const { tenant, userId } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isLabsAdminAuthorized())) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }

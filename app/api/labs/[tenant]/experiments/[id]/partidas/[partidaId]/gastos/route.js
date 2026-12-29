@@ -1,10 +1,13 @@
 import { isAuthorizedForTenant, getCurrentLabsUser } from '@/lib/labs/auth';
 import { getExperimentMeta, addGasto, projectInactiveMessage } from '@/lib/labs/experiments';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 // Agregar un gasto a una partida (con factura de respaldo opcional adjunta) — mismo criterio
 // que editar la partida: Director, o Supervisor asignado a este proyecto.
 export async function POST(req, { params }) {
   const { tenant, id, partidaId } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }

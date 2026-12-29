@@ -1,12 +1,15 @@
 import { isAuthorizedForTenant, getCurrentLabsUser } from '@/lib/labs/auth';
 import { listUsers } from '@/lib/labs/users';
 import { parseCivilExcel } from '@/lib/labs/civilImport';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 // Director o Supervisor — parsea el Excel (cronograma+presupuesto) y devuelve la interpretación
 // para revisar/corregir en la vista previa. No persiste nada; la creación real pasa por
 // POST /experiments (mismo gate: Director o Supervisor).
 export async function POST(req, { params }) {
   const { tenant } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }

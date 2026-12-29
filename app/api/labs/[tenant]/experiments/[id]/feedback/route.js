@@ -2,6 +2,7 @@ import Anthropic from '@anthropic-ai/sdk';
 import { isAuthorizedForTenant, getCurrentLabsUser } from '@/lib/labs/auth';
 import { addFeedback, dismissFeedbackSuggestion, getExperiment, TASK_TRACKING_KINDS, taskResponsables } from '@/lib/labs/experiments';
 import { trackUsage } from '@/lib/kai/usage';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 const MODEL = 'claude-sonnet-4-6';
 
@@ -61,6 +62,8 @@ export async function GET(req, { params }) {
 
 export async function POST(req, { params }) {
   const { tenant, id } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }
@@ -150,6 +153,8 @@ export async function POST(req, { params }) {
 
 export async function DELETE(req, { params }) {
   const { tenant, id } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }

@@ -1,6 +1,7 @@
 import { isAuthorizedForTenant, getCurrentLabsUser } from '@/lib/labs/auth';
 import { getOrCreateFeedbackDriveFolder } from '@/lib/labs/experiments';
 import { findFileByName } from '@/lib/labs/googleDrive';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 // La subida directa del navegador a Drive (ver video-upload-url) puede terminar bien pero el
 // navegador bloquear la lectura de esa respuesta por un header de CORS que falta ahí (ver el
@@ -8,6 +9,8 @@ import { findFileByName } from '@/lib/labs/googleDrive';
 // cree que falló en realidad ya está en Drive.
 export async function POST(req, { params }) {
   const { tenant, id } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }

@@ -1,5 +1,6 @@
 import { isAuthorizedForTenant } from '@/lib/labs/auth';
 import { getFolderMetadata, extractFolderId, getDriveConfig, setDriveConfig, clearDriveConfig } from '@/lib/labs/googleDrive';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 export async function GET(req, { params }) {
   const { tenant } = await params;
@@ -10,6 +11,8 @@ export async function GET(req, { params }) {
 
 export async function POST(req, { params }) {
   const { tenant } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) return Response.json({ error: 'No autorizado.' }, { status: 401 });
 
   const { folderId } = await req.json();
@@ -39,6 +42,8 @@ export async function POST(req, { params }) {
 
 export async function DELETE(req, { params }) {
   const { tenant } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) return Response.json({ error: 'No autorizado.' }, { status: 401 });
   await clearDriveConfig(tenant);
   return Response.json({ ok: true });

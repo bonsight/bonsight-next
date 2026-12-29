@@ -1,10 +1,13 @@
 import { isAuthorizedForTenant, getCurrentLabsUser } from '@/lib/labs/auth';
 import { getExperimentMeta, getTasksList, setTaskProgreso, projectInactiveMessage, taskResponsables } from '@/lib/labs/experiments';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 // Actualizar % de avance: el responsable de ESA tarea (Supervisor o Registrador), o el
 // Director/Supervisor del proyecto (supervisión, mismo criterio que validar un aporte).
 export async function PATCH(req, { params }) {
   const { tenant, id, taskId } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }

@@ -2,6 +2,19 @@
 
 import { useState, useEffect, useRef, useCallback } from 'react';
 import KaiOnboarding from './KaiOnboarding';
+import { isLabsReadOnly } from '@/lib/labs/readOnly';
+
+// Labs pasó a Kai para este tenant: solo consulta (ver lib/labs/readOnly.js, las rutas ya rechazan
+// cualquier cambio). El aviso lleva al mismo proyecto en Kai, que conserva los mismos ids.
+function ReadOnlyBanner({ tenant, experimentId = null }) {
+  const href = `https://kai.bonsight.co/${tenant}${experimentId ? `/proyectos?p=${experimentId}` : ''}`;
+  return (
+    <div className="labs-readonly" role="status">
+      <span><strong>Labs ahora es solo de consulta.</strong> {experimentId ? 'Este proyecto' : 'Tus proyectos'} se gestiona{experimentId ? '' : 'n'} en Kai: carga ahí aportes, gastos, documentos y tareas.</span>
+      <a className="btn btn-primary" href={href}>Abrir en Kai →</a>
+    </div>
+  );
+}
 
 // Civil reemplaza Pruebas/Aportar por Cronograma+Presupuesto — Registrador no ve Presupuesto
 // ni Documentación (info financiera/administrativa, cosa de Director/Supervisor).
@@ -368,7 +381,8 @@ export default function LabsClientTenant({ tenant, tenantMeta, identity: initial
     );
   }
 
-  const nav = getNav(effectiveIdentity.role, experiment.meta.projectKind);
+  const readOnly = isLabsReadOnly(tenant);
+  const nav = getNav(effectiveIdentity.role, experiment.meta.projectKind).filter((n) => !readOnly || n.id !== 'aportar');
   const refresh = () => loadExperiment(experimentId);
 
   // Marcar como visto es best-effort — si falla, el punto sigue lleno hasta el próximo click,
@@ -414,6 +428,7 @@ export default function LabsClientTenant({ tenant, tenantMeta, identity: initial
           <UserMenu identity={identity} onChangePassword={() => setChangePasswordOpen(true)} onLogout={handleLogout} tenant={tenant} onIdentityUpdate={setIdentity} />
         </div>
       </header>
+      {readOnly && <ReadOnlyBanner tenant={tenant} experimentId={experiment.meta.id} />}
 
       {changePasswordOpen && <ChangePasswordModal tenant={tenant} onClose={() => setChangePasswordOpen(false)} />}
 
@@ -640,11 +655,12 @@ function ExperimentPicker({ tenant, tenantMeta, identity, onIdentityUpdate, expe
         <UserMenu identity={identity} onChangePassword={() => setChangePasswordOpen(true)} onLogout={onLogout} tenant={tenant} onIdentityUpdate={onIdentityUpdate} />
       </div>
       {changePasswordOpen && <ChangePasswordModal tenant={tenant} onClose={() => setChangePasswordOpen(false)} />}
+      {isLabsReadOnly(tenant) && <ReadOnlyBanner tenant={tenant} />}
       <p style={{ fontSize: 13.5, color: 'var(--labs-cream-dim)', marginBottom: 24 }}>
         Hola <EditableName tenant={tenant} identity={identity} onUpdated={onIdentityUpdate} /> · {identity.role} — elige un proyecto{canCreate ? ' o crea uno nuevo' : ''}.
       </p>
 
-      {canCreate && (
+      {canCreate && !isLabsReadOnly(tenant) && (
         <button data-kai-anchor="create-experiment" className="btn btn-primary" style={{ marginBottom: 20 }} onClick={() => setOpen(true)}>+ Crear proyecto</button>
       )}
 

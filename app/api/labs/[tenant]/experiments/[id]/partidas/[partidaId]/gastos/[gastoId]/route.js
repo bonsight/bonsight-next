@@ -1,10 +1,13 @@
 import { isAuthorizedForTenant, getCurrentLabsUser } from '@/lib/labs/auth';
 import { getExperimentMeta, deleteGasto, projectInactiveMessage } from '@/lib/labs/experiments';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 // Borrar un gasto — sin edición a propósito (ver deleteGasto), si el monto está mal se borra
 // y se agrega de nuevo. Mismo criterio de permisos que agregar uno.
 export async function DELETE(req, { params }) {
   const { tenant, id, gastoId } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }

@@ -1,6 +1,7 @@
 import { isAuthorizedForTenant, getCurrentLabsUser } from '@/lib/labs/auth';
 import { getExperimentMeta, setTestRegistradores, renameTest, updateTestFields, deleteTest } from '@/lib/labs/experiments';
 import { getUserById } from '@/lib/labs/users';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 async function requireDirectorOrSupervisor(tenant, id) {
   const user = await getCurrentLabsUser(tenant);
@@ -18,6 +19,8 @@ async function requireDirectorOrSupervisor(tenant, id) {
 // el Director, o un Supervisor asignado a este proyecto. Body trae uno u otro campo (o ambos).
 export async function PATCH(req, { params }) {
   const { tenant, id, testId } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }
@@ -49,6 +52,8 @@ export async function PATCH(req, { params }) {
 // Borra la prueba (y en cascada sus ejecuciones, ver deleteTest) — mismo permiso que crearla.
 export async function DELETE(req, { params }) {
   const { tenant, id, testId } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isAuthorizedForTenant(tenant))) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }

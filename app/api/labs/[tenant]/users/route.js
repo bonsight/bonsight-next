@@ -1,5 +1,6 @@
 import { isAuthorizedForTenant, isLabsAdminAuthorized, getCurrentLabsUser } from '@/lib/labs/auth';
 import { listUsers, createUser, sanitizeUser } from '@/lib/labs/users';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 // Lectura: cualquier persona ya logueada en el tenant (necesita ver el roster para
 // armar los selectores de "asignar Supervisor" / "asignar Registrador") — pero accessCode y
@@ -27,6 +28,8 @@ export async function GET(req, { params }) {
 // es quien administra el roster de cada tenant.
 export async function POST(req, { params }) {
   const { tenant } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   if (!(await isLabsAdminAuthorized())) {
     return Response.json({ error: 'No autorizado.' }, { status: 401 });
   }

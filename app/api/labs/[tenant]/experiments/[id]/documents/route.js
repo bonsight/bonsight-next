@@ -1,5 +1,6 @@
 import { isAuthorizedForTenant, getCurrentLabsUser } from '@/lib/labs/auth';
 import { getExperimentMeta, addProjectDocument, deleteProjectDocument } from '@/lib/labs/experiments';
+import { labsReadOnlyResponse } from '@/lib/labs/readOnly';
 
 // Documentación del proyecto (cronogramas, presupuestos, etc.) — solo Director, o un
 // Supervisor asignado a ESTE proyecto, pueden subir o borrar. Registrador no tiene acceso
@@ -21,6 +22,8 @@ async function requireProjectManager(tenant, id) {
 
 export async function POST(req, { params }) {
   const { tenant, id } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   const { error, user } = await requireProjectManager(tenant, id);
   if (error) return error;
 
@@ -35,6 +38,8 @@ export async function POST(req, { params }) {
 
 export async function DELETE(req, { params }) {
   const { tenant, id } = await params;
+  const readOnly = labsReadOnlyResponse(tenant);
+  if (readOnly) return readOnly;
   const { error } = await requireProjectManager(tenant, id);
   if (error) return error;
 
